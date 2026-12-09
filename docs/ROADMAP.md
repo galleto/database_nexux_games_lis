@@ -16,7 +16,8 @@
 - [x] Desplegar el backend en Render (wallet como Secret Files, health check `/api/healthz`)
 - [x] Diagnóstico de conexión Oracle por etapas
 - [x] Rediseño de la interfaz (tema oscuro, portadas generadas, página de arquitectura, estados verificados)
-- [ ] Desplegar el frontend en Vercel y verificarlo en producción
+- [x] Desplegar el frontend en Vercel (https://database-nexux-games-lis.vercel.app)
+- [x] Manual técnico definitivo con identidad visual Oracle (PDF de 66 páginas)
 - [ ] CRUD de categorías y plataformas
 - [ ] Proveedores y relación N:M PRODUCTO_PROVEEDOR
 - [ ] Almacenes, INVENTARIO por almacén y MOVIMIENTOS con un procedimiento PL/SQL transaccional

@@ -1,0 +1,50 @@
+# Oracle Cloud: datos de la instancia y del esquema NEXUS_APP (2026-12-09 10:39 CST)
+# Consultas de solo lectura con backend/scripts/db-query.ts (solo SELECT), DB_ENV=cloud, sesion NEXUS_APP.
+# No se muestran el nombre interno del servicio, hosts ni datos del wallet.
+
+-- Usuario | tipo de servicio (CLOUD_SERVICE) | protocolo de red | autenticacion de la sesion
+NEXUS_APP|OLTP|tcps|PASSWORD
+-- Version del servidor
+Oracle AI Database 26ai Enterprise Edition |23.26.4.1.0
+-- Juego de caracteres
+NLS_CHARACTERSET=AL32UTF8
+NLS_NCHAR_CHARACTERSET=AL16UTF16
+-- Objetos del esquema por tipo
+INDEX=8 (8 VALID)
+SEQUENCE=3 (3 VALID)
+TABLE=3 (3 VALID)
+TRIGGER=3 (3 VALID)
+-- Restricciones por tipo (C=CHECK/NOT NULL, P=PK, R=FK, U=UNIQUE)
+C=15 enabled=15 validated=15
+P=3 enabled=3 validated=3
+R=2 enabled=2 validated=2
+U=3 enabled=3 validated=3
+-- Privilegios de sistema de NEXUS_APP
+CREATE SESSION
+-- Roles concedidos a NEXUS_APP
+0
+-- Cuota
+DATA max=100MB usado=.69MB
+-- Filas por tabla
+CATEGORIAS=7 PLATAFORMAS=4 PRODUCTOS=19
+-- Integridad: productos huerfanos | SKU duplicados | valores negativos | stock<=minimo | stock=0
+0|0|0|5|1
+-- Secuencias
+SEQ_CATEGORIAS cache=0
+SEQ_PLATAFORMAS cache=0
+SEQ_PRODUCTOS cache=0
+-- Triggers
+TRG_CATEGORIAS_ID BEFORE EACH ROW INSERT ENABLED
+TRG_PLATAFORMAS_ID BEFORE EACH ROW INSERT ENABLED
+TRG_PRODUCTOS_ID BEFORE EACH ROW INSERT ENABLED
+-- Indices
+PK_CATEGORIAS -> CATEGORIAS UNIQUE
+UQ_CATEGORIAS_NOMBRE -> CATEGORIAS UNIQUE
+PK_PLATAFORMAS -> PLATAFORMAS UNIQUE
+UQ_PLATAFORMAS_NOMBRE -> PLATAFORMAS UNIQUE
+IX_PRODUCTOS_CATEGORIA -> PRODUCTOS NONUNIQUE
+IX_PRODUCTOS_PLATAFORMA -> PRODUCTOS NONUNIQUE
+PK_PRODUCTOS -> PRODUCTOS UNIQUE
+UQ_PRODUCTOS_SKU -> PRODUCTOS UNIQUE
+
+Nota: PRODUCTOS=19 porque, ademas de los 18 productos del catalogo, existe un registro de prueba creado por el equipo (ID 31, SKU PC-SLP, "Soy la prueba") el 2026-12-09 a las 10:32 CST, fuera de las pruebas automatizadas. Se conserva por decision del equipo.

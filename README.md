@@ -62,7 +62,7 @@ cd frontend && npm install && npm run dev   # http://localhost:3000
 
 ## Despliegue (Render + Vercel)
 
-El backend está publicado en Render (`/api/healthz` público; el resto exige clave) y el frontend se publica en Vercel (URL pendiente de verificar). El sitio pide usuario y contraseña (Basic Auth), y Vercel se comunica con Render mediante una clave secreta (`x-api-key`). Guía completa: [`docs/DEPLOY.md`](docs/DEPLOY.md). Pruebas de seguridad: `bash scripts/test-security.sh`.
+El backend está publicado en Render (`/api/healthz` público; el resto exige clave) y el frontend en Vercel: https://database-nexux-games-lis.vercel.app (backend: https://nexus-games-api.onrender.com). El sitio pide usuario y contraseña (Basic Auth), y Vercel se comunica con Render mediante una clave secreta (`x-api-key`). Guía completa: [`docs/DEPLOY.md`](docs/DEPLOY.md). Pruebas de seguridad: `bash scripts/test-security.sh`.
 
 ## API
 

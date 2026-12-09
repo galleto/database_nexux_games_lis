@@ -177,7 +177,7 @@ cd .. && DB_ENV=cloud bash scripts/test-crud.sh
   3. Usa un registro identificable (`NX-TEST-hhmmss`) y borra solo ese registro, por su ID. También lo hace si la prueba se interrumpe (`trap`).
 - Resultados: 13/13 comprobaciones correctas y 0 registros de prueba restantes. Ver `docs/evidencias/prueba-crud-cloud.txt`.
 
-## Fuera de alcance (por ahora)
+## Estado del despliegue (2026-12-09)
 
-- Despliegue público de la API o del frontend: pendiente.
-- El entorno local (Docker) sigue siendo el de la entrega y no se modificó.
+- Oracle Cloud es la base de datos de producción. La API está publicada en Render (`https://nexus-games-api.onrender.com`) y el frontend en Vercel (`https://database-nexux-games-lis.vercel.app`). Guía: `docs/DEPLOY.md`.
+- El entorno local (Docker, Oracle XE) se conserva para desarrollo y pruebas con escrituras, y no se modificó.

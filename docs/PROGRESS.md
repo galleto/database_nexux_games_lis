@@ -1,44 +1,60 @@
 # Progreso de NEXUS GAMES
 
-**Última actualización:** 2026-12-09, ~10:20 (CST)
-**Fase actual:** listo para entrega (código, pruebas y manual completos).
+**Última actualización:** 2026-12-09, ~11:15 (CST)
+**Fase actual:** cierre para entrega. Sistema desplegado (Vercel + Render + Oracle Cloud), pruebas ejecutadas y manual definitivo generado.
+
+## Estado del despliegue
+
+| Componente | Servicio | URL | Verificación |
+|---|---|---|---|
+| Frontend | Vercel | https://database-nexux-games-lis.vercel.app | 2026-12-09 11:05: responde 401 con `WWW-Authenticate: Basic realm="NEXUS GAMES"` (sitio publicado, proxy activo). No se inició sesión desde la terminal: las credenciales de producción son distintas de las locales |
+| Backend | Render | https://nexus-games-api.onrender.com | 2026-12-09 11:05: `/api/healthz` 200; `/api/products` 401 sin clave. La conexión Render → Oracle la confirmó el usuario en el log del servicio («Conexion verificada como NEXUS_APP») tras corregir la contraseña del wallet |
+| Base de datos | Oracle Cloud, Autonomous Database `NEXUSGAMES` (26ai, `us-phoenix-1`) | Sin URL pública | 2026-12-09 11:05, solo lectura como `NEXUS_APP`: 19 productos (18 del catálogo + ID 31), 0 registros `NX-TEST` |
+
+**Registro ID 31 (`PC-SLP`, «Soy la prueba»):** lo creó el usuario el 2026-12-09 a las 10:32 CST y **se conserva**. No forma parte de las pruebas automatizadas.
 
 ## Requisitos de la rúbrica
 
-| Requisito | Peso | Estado | Evidencia |
+| Requisito | Peso | Estado | Evidencia principal |
 |---|---:|---|---|
-| Esquema correcto | 25% | **IMPLEMENTADO Y PROBADO** | `database/01..03`, `docs/evidencias/verificacion-esquema.txt` |
-| Conexión con una tabla | 50% | **IMPLEMENTADO Y PROBADO** | `docs/evidencias/prueba-conexion.txt`, `health.json`, captura 02 |
-| Insertar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §2, `prueba-ui-e2e.txt`, capturas 04–05 |
-| Modificar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §3, capturas 07–08 |
-| Borrar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §5, capturas 10–11 |
-| Consultar (SELECT) | extra | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §1, captura 09 (búsqueda) |
-| Manual | obligatorio | **IMPLEMENTADO** · portada con datos definitivos | `docs/manual/MANUAL.md` (+ PDF) |
+| Esquema correcto | 25% | **DEMOSTRADO** en Oracle Cloud y en XE local | `esquema-cloud.txt` (17/17 objetos), `oracle-cloud-instancia.txt` (17 objetos VALID, 23 restricciones ENABLED/VALIDATED, 0 huérfanos, 0 duplicados), `verificacion-esquema.txt`; manual cap. 5–7 |
+| Conexión con una tabla | 50% | **DEMOSTRADO** en Oracle Cloud (mTLS, Thin, `NEXUS_APP`) | `esquema-cloud.txt` (`npm run test:cloud`), `prueba-crud-cloud.txt` §1 (API 18 = Oracle 18), `prueba-ui-e2e-cloud.txt`; manual cap. 4 y figuras 8 y 25 |
+| Insertar registro | 8.3% | **DEMOSTRADO** | Cloud por API: `prueba-crud-cloud.txt` §2. Interfaz: `prueba-ui-e2e-local-v2.txt` (XE local); figuras 18–19 |
+| Modificar registro | 8.3% | **DEMOSTRADO** | Cloud por API: `prueba-crud-cloud.txt` §3. Interfaz: `prueba-ui-e2e-local-v2.txt`; figuras 21–22 |
+| Borrar registro | 8.3% | **DEMOSTRADO** | Cloud por API: `prueba-crud-cloud.txt` §5. Interfaz: `prueba-ui-e2e-local-v2.txt`; figuras 23–24 |
+| Consultar (SELECT) | extra | **DEMOSTRADO** | `prueba-crud-cloud.txt` §1; búsqueda y filtro en `prueba-ui-e2e-cloud.txt`; figuras 8–12 |
+| Manual | obligatorio | **GENERADO** | `docs/manual/MANUAL.md` y `MANUAL_NEXUS_GAMES.pdf` (66 páginas carta, 27 figuras, 34 tablas, 20 referencias) |
+
+Las escrituras desde la **interfaz** se probaron contra Oracle XE local, que tiene el mismo esquema. En Oracle Cloud, las escrituras automatizadas se hicieron por la **API** (13/13, con un registro identificable que se borra al terminar). La prueba de la interfaz contra la nube fue de solo lectura.
 
 ## Otros entregables
 
 | Elemento | Estado |
 |---|---|
-| Interfaz web (dashboard, productos, modales, mensajes) | IMPLEMENTADO Y PROBADO (prueba UI con navegador headless) |
-| Validaciones frontend/backend/Oracle | IMPLEMENTADO Y PROBADO |
-| Diseño responsive | IMPLEMENTADO Y PROBADO (captura 12, 390 px) |
-| Oracle Cloud (Autonomous DB) | CONEXIÓN PROBADA (2026-12-09): `npm run test:cloud` conectó por mTLS en modo Thin a ADB `NEXUSGAMES` (Oracle 23.26.4.1.0, que es 26ai) como ADMIN; `SELECT 1 FROM DUAL` correcto (evidencia: `docs/evidencias/prueba-conexion-cloud.txt`). CRUD PROBADO EN LA NUBE (2026-12-09). **Catálogo de videojuegos reales aplicado** con `npm run cloud:catalog -- --apply` (`database/05_catalogo_real.sql`): 10 UPDATE que conservan los IDs 1–10 y 8 INSERT (IDs 14–21), en una transacción y sin DELETE, DROP, TRUNCATE ni cambios de estructura. Resultado: 18 productos, 0 SKUs `NX-`, 0 duplicados y 18/18 relaciones válidas. Categorías y plataformas sin cambios; 23/23 restricciones habilitadas. La segunda ejecución afectó 0 filas (idempotente). La API devuelve los juegos reales y la búsqueda funciona. `test-crud.sh` en la nube pasó 13/13. Evidencias: `catalogo-real-cloud.txt` y `prueba-crud-cloud.txt`. El XE local conserva el catálogo ficticio, intacto a propósito. PENDIENTE: capturas del manual y despliegue público |
-| Preparación para producción (seguridad) | LISTO PARA DESPLEGAR, sin desplegar (2026-12-09): Basic Auth en todo el frontend (`src/proxy.ts`); clave `x-api-key` entre Vercel y Render, exigida por Express en todas las rutas salvo `/api/healthz`; límite de peticiones (120/min general, 30/min escrituras). En la nube, la API no arranca sin `API_KEY`. El build del frontend falla sin `BACKEND_URL`. Node 24 fijado; `render.yaml` sin secretos; guía en `docs/DEPLOY.md`. Pruebas con Node 24: `test-security.sh` 29/29 y `test-crud.sh` en la nube 13/13 (evidencias `prueba-seguridad.txt` y `prueba-crud-cloud.txt`) |
-| Health check y diagnóstico (Render) | CORREGIDO, sin desplegar (2026-12-09). El primer deploy quedó en *In progress* porque `/api/healthz` consultaba Oracle y desde Render la conexión no se completa (en Thin, "Pool creado" no prueba la conexión). Ahora `/api/healthz` responde 200 sin Oracle; el arranque verifica la conexión en segundo plano y registra el código de error sin secretos; `queueTimeout` es de 15 s; Oracle no disponible devuelve 503. Probado con Oracle inalcanzable: healthz 200 en ~2 ms; /health 401 sin clave y 503 con clave (15 s). Con Oracle real: "Conexion verificada como NEXUS_APP"; seguridad 26/26 (`SKIP_WRITES=1`); CRUD sin escrituras, datos sin cambios (`prueba-crud-lectura-cloud.txt`). PENDIENTE: revisar la ACL de la base en OCI |
-| Diagnóstico Oracle por etapas | IMPLEMENTADO, sin desplegar (2026-12-09). Render informa `NJS-040`, que oculta el error real porque el alias reintenta 20 veces. `oracleDiagnostics.ts` separa 6 etapas (archivos, wallet, DNS, TCP, TLS/mTLS, Oracle) con tiempos máximos; se ejecuta solo si falla la conexión o con `DIAG_ORACLE=1` (cualquier otro valor equivale a 0 y no impide arrancar); también con `npm run diag:oracle`. Probado: conexión correcta (6/6 OK) y 7 fallos simulados, cada uno detectado en su etapa (evidencia local `diagnostico-oracle.txt`, excluida de Git porque contiene huellas del wallet); sin fugas de secretos, hosts ni IPs; healthz 200 durante el diagnóstico; seguridad 26/26; CRUD sin escrituras, datos sin cambios. PENDIENTE: desplegar y leer el resultado `[diag]` en Render |
-| Despliegue público | BACKEND DESPLEGADO en Render (verificado 2026-12-09 10:13: `/api/healthz` 200, `/api/products` y `/api/health` 401 sin clave; la conexión Render → Oracle la confirmó el usuario en el log tras corregir la contraseña del wallet). FRONTEND en Vercel: PENDIENTE de URL y verificación |
-| Rediseño de la interfaz y manual v2 | IMPLEMENTADO Y PROBADO, sin commit ni deploy (2026-12-09). Tema oscuro, cabecera con estado verificado por `/api/health` (5 estados, nunca "conectado" sin verificar), Inicio, Catálogo (búsqueda, filtros, orden, cuadrícula/tabla, portadas generadas sin cambiar el esquema), página Arquitectura con datos en vivo; mismos contratos de API. Pruebas con Node 24: UI e2e contra Oracle Cloud en solo lectura 9/9 con datos sin cambios (`prueba-ui-e2e-cloud.txt`); UI e2e con escrituras contra XE local 12/12, 0 registros de prueba restantes (`prueba-ui-e2e-local-v2.txt`); `test-crud.sh` local 10/10 (`prueba-crud-local-v2.txt`); seguridad 26/26 con `SKIP_WRITES=1` (`prueba-seguridad-v2.txt`); typecheck backend y frontend OK; `next build` OK y falla sin `BACKEND_URL`; estados API caída / Oracle caído comprobados. Manual reescrito con 18 secciones y figuras v2 (`docs/screenshots/v2/`); PDF regenerado (57 páginas). `Sidebar.tsx` quedó sin uso (no se borró) |
-| Proveedores, almacenes, movimientos | PENDIENTE (P2) |
+| Interfaz web (Inicio, Catálogo, Arquitectura; modales y mensajes) | IMPLEMENTADA Y PROBADA (2026-12-09). Commit `9cc7990`. UI e2e: Cloud solo lectura 9/9 con datos sin cambios (`prueba-ui-e2e-cloud.txt`); XE local con escrituras 12/12 (`prueba-ui-e2e-local-v2.txt`) |
+| Validaciones frontend / backend (Zod) / Oracle | IMPLEMENTADAS Y PROBADAS: datos inválidos 400, SKU duplicado 409 (ORA-00001), categoría inexistente 400 (ORA-02291) en `prueba-crud-cloud.txt` §4 |
+| Estado de conexión verificado | IMPLEMENTADO Y PROBADO: con la API apagada muestra «API sin respuesta»; con la base inalcanzable, «Oracle no disponible» (capturas en `docs/screenshots/v2/estados/`) |
+| Diseño responsive | IMPLEMENTADO Y PROBADO (390 px; `docs/screenshots/v2/15-responsive-movil.png`) |
+| Oracle Cloud (Autonomous Database) | OPERATIVO. Usuario `NEXUS_APP` solo con `CREATE SESSION` y cuota de 100 MB (0 roles). Conexión TCPS con mTLS (`NETWORK_PROTOCOL = tcps`). Catálogo de 18 videojuegos reales aplicado con `cloud:catalog` (idempotente, sin DELETE/DROP). Evidencias: `prueba-conexion-cloud.txt`, `esquema-cloud.txt`, `carga-datos-cloud.txt`, `catalogo-real-cloud.txt`, `prueba-crud-cloud.txt`, `oracle-cloud-instancia.txt` |
+| Seguridad para producción | IMPLEMENTADA Y DESPLEGADA: Basic Auth en el frontend (`src/proxy.ts`); `x-api-key` exigida por Express salvo en `/api/healthz`; límite de peticiones (120/min, 30 escrituras/min); la API no arranca en la nube sin `API_KEY`; el build falla sin `BACKEND_URL`. Pruebas: `prueba-seguridad.txt` (29/29, con escrituras) y `prueba-seguridad-v2.txt` (26/26, `SKIP_WRITES=1`) |
+| Health check y diagnóstico Oracle por etapas | IMPLEMENTADOS Y DESPLEGADOS (commits `31369bc` y `344c3a4`). `/api/healthz` responde sin consultar Oracle. En Render, el diagnóstico detectó `ERR_OSSL_BAD_DECRYPT` en la etapa 2 (contraseña del wallet mal capturada); el usuario la corrigió. Evidencia local `diagnostico-oracle.txt`, excluida de Git |
+| Manual técnico definitivo | GENERADO Y VERIFICADO (2026-12-09). 17 capítulos más anexos, identidad visual inspirada en Oracle, índice con páginas, índices de figuras y tablas. Sin marcadores pendientes ni texto fuera de márgenes; las 20 referencias respondieron 200; sin secretos ni el nombre interno de la base. Generador: `scripts/build-manual.js` |
+| Proveedores, almacenes, movimientos | FUERA DEL ALCANCE de esta entrega (trabajo futuro) |
 
 ## Pruebas ejecutadas (todas con resultado real)
 
-> Lista de la primera entrega (Oracle XE local). Las pruebas posteriores, en la nube y del rediseño, están en las filas de arriba y en el capítulo 14 del manual.
-
-1. `npm run test:connection`: conexión directa y SELECT a PRODUCTOS → OK.
-2. `scripts/test-crud.sh`: 11 verificaciones por API y comprobación directa en SQL*Plus → TODAS OK.
-3. `scripts/ui-e2e.js`: CRUD desde la interfaz con Playwright y verificación en Oracle → TODAS OK.
-4. Recreación del esquema desde cero (`reset_schema.sql` + 01–03) → OK.
-5. `tsc --noEmit` (backend) y `next build` (frontend) → sin errores.
+| Prueba | Base | Resultado | Evidencia |
+|---|---|---|---|
+| `npm run test:cloud` (mTLS, `NEXUS_APP`) | Cloud | OK, 465 ms | `esquema-cloud.txt` |
+| `DB_ENV=cloud scripts/test-crud.sh` | Cloud | 13/13; 0 registros de prueba restantes | `prueba-crud-cloud.txt` |
+| `scripts/ui-e2e.js` con `READONLY=1` | Cloud | 9/9; datos idénticos antes y después | `prueba-ui-e2e-cloud.txt` |
+| Consultas de diccionario e integridad (solo SELECT) | Cloud | 17 objetos VALID; 23 restricciones validadas; 0 huérfanos, 0 duplicados, 0 negativos | `oracle-cloud-instancia.txt` |
+| `scripts/test-crud.sh` | XE local | 10/10 | `prueba-crud-local-v2.txt` |
+| `scripts/ui-e2e.js` con escrituras | XE local | 12/12; 0 registros de prueba restantes | `prueba-ui-e2e-local-v2.txt` |
+| `SKIP_WRITES=1 scripts/test-security.sh` | Cloud | 26/26 | `prueba-seguridad-v2.txt` |
+| Typecheck (backend y frontend), build del backend y `next build` | | OK; el build falla a propósito sin `BACKEND_URL` o con `http://` en Vercel | Ejecutados sobre el commit `9cc7990` |
+| Verificación HTTP de Vercel y Render (sin credenciales) | Producción | Vercel 401 con Basic Auth; Render healthz 200 y rutas protegidas 401 | Esta página, «Estado del despliegue» |
+| Primera entrega: `test:connection`, `test-crud.sh` (11), `ui-e2e.js`, recreación del esquema | XE local | OK | `prueba-conexion.txt`, `prueba-crud-api.txt`, `prueba-ui-e2e.txt`, `verificacion-esquema.txt` |
 
 ## Problemas encontrados y solución
 
@@ -48,8 +64,16 @@
 | Script de prueba comparaba "10" con "\t10" | SQL*Plus alinea números con tabuladores | Limpiar espacios con `tr -d '[:space:]'` |
 | El selector de "Plataforma" coincidía con la categoría "Plataformas" | Las etiquetas envolvían el `<select>` y su texto accesible incluía las opciones | `label htmlFor` + `id` (mejora de accesibilidad) |
 | Los errores del formulario seguían visibles después de corregir el campo | El estado de errores no se limpiaba | Limpiar el error del campo al editarlo |
+| El primer deploy de Render quedó en *In progress* | `/api/healthz` consultaba Oracle | `healthz` sin Oracle; verificación de la conexión en segundo plano |
+| Render solo informaba `NJS-040` | El alias del wallet reintenta 20 veces y oculta el error real | Diagnóstico por etapas; reveló la contraseña del wallet mal capturada |
+
+## Pendientes reales
+
+1. **Verificación con sesión iniciada en el sitio publicado.** Abrir https://database-nexux-games-lis.vercel.app con las credenciales de producción y confirmar el diseño actual y el indicador «Oracle conectado». Desde la terminal solo se verificó sin credenciales.
+2. **Hallazgo menor:** el error `NJS-530` (DNS) no se traduce a 503; la API responde un error genérico. No afecta al funcionamiento normal; corregirlo requiere un nuevo deploy.
+3. **Recomendado:** cambiar la contraseña de ADMIN en OCI, porque se compartió en un chat.
 
 ## Próxima acción
-1. Portada completada (TecNM Campus Saltillo; integrantes y grupo). Los videos son opcionales y no se incluirán.
-2. Ensayar la demo con `docs/manual/MANUAL.md` §11 (Ejecución).
-3. Hacer commit y push (lo hace el usuario).
+
+1. Revisar los cambios en GitHub Desktop y hacer commit y push (lo hace el usuario).
+2. Ensayar la demostración: abrir la aplicación un minuto antes (arranque en frío de Render) y seguir el capítulo 10 del manual (funcionamiento) y el 13 (ejecución local).
