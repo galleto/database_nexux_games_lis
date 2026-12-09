@@ -1,0 +1,38 @@
+# SKIP_WRITES=1 bash scripts/test-security.sh (2026-12-09 10:12 CST, Node v24.24.0) - frontend rediseñado, API contra Oracle Cloud sin escrituras
+== 1. Backend sin clave (alguien que se salta el frontend): http://localhost:4100/api
+  [OK] GET /healthz publico -> {"status":"ok"} (sin datos internos)
+  [OK] GET /health sin clave -> 401
+  [OK] GET /products sin clave -> 401
+  [OK] GET /categories sin clave -> 401
+  [OK] POST /products sin clave -> 401
+  [OK] PUT /products/1 sin clave -> 401
+  [OK] DELETE /products/1 sin clave -> 401
+  [OK] GET /products con clave incorrecta -> 401
+  [OK] DELETE /products/1 con clave incorrecta -> 401
+  [OK] Oracle: el POST rechazado no inserto nada
+  [OK] Oracle: el producto 1 sigue intacto tras PUT/DELETE rechazados
+== 2. Backend con la clave correcta
+  [OK] GET /products con clave (productos) -> 18
+  [OK] GET /health con clave -> NEXUS_APP
+  [OK] health no expone el nombre interno del servicio Oracle
+== 3. Frontend (Basic Auth): http://localhost:3100
+  [OK] GET / sin credenciales -> 401
+  [OK] Responde WWW-Authenticate: Basic (ventana de inicio de sesion)
+  [OK] GET /api/products sin credenciales -> 401
+  [OK] GET / con credenciales incorrectas -> 401
+  [OK] GET / con credenciales correctas -> 200
+  [OK] GET /productos con credenciales correctas -> 200
+  [OK] GET /api/products via frontend (productos) -> 18
+  (SKIP_WRITES=1: se omite el alta/baja real via frontend)
+== 4. Limite de peticiones: http://localhost:4101/api (RATE_LIMIT_MAX=5, RATE_LIMIT_WRITE_MAX=2)
+  sin clave, 6 peticiones: 401 401 401 401 401 429
+  [OK] Los intentos sin clave tambien se limitan (429, sin ningun 200)
+  [OK] 429 incluye Retry-After: 60
+  visitante A con clave, 6 peticiones: 200 200 200 200 200 429
+  [OK] Visitante A limitado en la 6a peticion
+  [OK] Visitante B (otra IP) no se ve afectado -> 200
+  visitante C, 3 escrituras invalidas: 400 400 429
+  [OK] Limite de escrituras (3a -> 429) antes de tocar Oracle
+
+TODAS LAS PRUEBAS DE SEGURIDAD PASARON
+exit=0

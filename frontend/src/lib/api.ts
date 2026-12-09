@@ -42,6 +42,8 @@ export interface Health {
   driver: string;
   driverVersion: string;
   thinMode: boolean;
+  /** "cloud" (Oracle Autonomous Database) o "local" (Oracle XE). */
+  environment?: string;
   oracle: { USUARIO: string; SERVICIO: string; serverVersion: string };
 }
 

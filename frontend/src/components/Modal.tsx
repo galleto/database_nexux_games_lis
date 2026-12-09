@@ -34,13 +34,13 @@ export function Modal({
         e.preventDefault();
         onClose();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${width} rounded-xl border border-ink-700 bg-ink-900 p-0 text-[#e6ebf3] shadow-2xl shadow-black/60 backdrop:bg-black/60`}
+      className={`m-auto w-[calc(100%-2rem)] ${width} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-line bg-deep p-0 text-ink shadow-2xl shadow-black/70 backdrop:bg-[#05070d]/75 backdrop:backdrop-blur-sm`}
     >
       {open && (
         <>
-          <div className="flex items-center justify-between border-b border-ink-800 px-5 py-4">
-            <h2 className="text-base font-semibold text-white">{title}</h2>
-            <button onClick={onClose} aria-label="Cerrar" className="rounded p-1 text-mute hover:bg-ink-800 hover:text-white">
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line-soft bg-deep px-6 py-4">
+            <h2 className="font-display text-base font-semibold text-ink">{title}</h2>
+            <button onClick={onClose} aria-label="Cerrar" className="rounded-md p-1.5 text-mute transition-colors hover:bg-raise hover:text-ink">
               <X size={18} />
             </button>
           </div>

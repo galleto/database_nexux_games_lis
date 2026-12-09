@@ -1,159 +1,182 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Boxes, PackageX, RefreshCw } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { RefreshCw } from "lucide-react";
+import { GameCover } from "@/components/GameCover";
+import { CoverSkeleton, ErrorPanel } from "@/components/StatePanels";
+import { databaseLabel, useHealth } from "@/components/HealthProvider";
 import { api, integer, money, type Product, type Stats } from "@/lib/api";
+import { platformTheme } from "@/lib/platform";
 
-/** Dashboard: todos los indicadores se calculan en Oracle (GET /api/stats). */
-export default function DashboardPage() {
+/**
+ * Inicio. Todas las cifras salen de Oracle:
+ * - GET /api/stats    -> COUNT, SUM y agregados por plataforma (calculados en la base)
+ * - GET /api/products -> SELECT con JOIN a CATEGORIAS y PLATAFORMAS
+ */
+export default function HomePage() {
+  const { data: health } = useHealth();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [low, setLow] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [s, products] = await Promise.all([api.stats(), api.products()]);
+      const [s, p] = await Promise.all([api.stats(), api.products()]);
       setStats(s);
-      setLow(products.filter((p) => p.stock <= p.stockMinimo).sort((a, b) => a.stock - b.stock));
+      setProducts(p);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
+  // Ultimos registros: mayor ID = asignado mas recientemente por la secuencia SEQ_PRODUCTOS.
+  const latest = products ? [...products].sort((a, b) => b.id - a.id).slice(0, 5) : null;
+  const restock = products?.filter((p) => p.stock <= p.stockMinimo).sort((a, b) => a.stock - b.stock) ?? [];
   const maxUnits = Math.max(1, ...(stats?.porPlataforma.map((p) => p.unidades) ?? [1]));
 
   return (
-    <>
-      <PageHeader
-        eyebrow="Panel general"
-        title="Dashboard de inventario"
-        description="Indicadores calculados en tiempo real sobre la base de datos Oracle."
-        actions={
-          <button
-            onClick={load}
-            className="flex items-center gap-2 rounded-md border border-ink-700 px-3 py-2 text-sm text-soft hover:border-ink-600 hover:text-white"
-          >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden />
-            Actualizar
-          </button>
-        }
-      />
-
-      <div className="space-y-6 px-6 py-6 lg:px-10">
-        {error && (
-          <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
-            {error}
+    <div className="space-y-10 pt-8">
+      {/* Portada: la estanteria con los ultimos juegos registrados en Oracle */}
+      <section className="grid items-end gap-8 lg:grid-cols-[minmax(0,26rem)_1fr]">
+        <div>
+          <h1 className="font-display text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-ink sm:text-4xl">
+            El inventario de la tienda, en tiempo real.
+          </h1>
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-mute">
+            {stats
+              ? `${integer.format(stats.totalProductos)} productos en ${stats.porPlataforma.length} plataformas. `
+              : ""}
+            Cada cifra de esta página es el resultado de una consulta a {databaseLabel(health)}.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Link href="/productos" className="rounded-lg bg-plasma px-5 py-2.5 text-sm font-semibold text-plasma-ink transition-[filter] hover:brightness-110">
+              Explorar el catálogo
+            </Link>
+            <Link href="/arquitectura" className="rounded-lg border border-line px-5 py-2.5 text-sm text-ink transition-colors hover:border-faint">
+              Cómo se conecta con Oracle
+            </Link>
           </div>
-        )}
+        </div>
 
-        <section aria-label="Indicadores" className="grid gap-px overflow-hidden rounded-xl border border-ink-800 bg-ink-800 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi label="Productos registrados" value={stats && integer.format(stats.totalProductos)} hint="SKUs en catalogo" />
-          <Kpi label="Existencias totales" value={stats && integer.format(stats.totalUnidades)} hint="Unidades en almacen" />
-          <Kpi label="Valor del inventario" value={stats && money.format(stats.valorInventario)} hint="Precio x existencias" />
-          <Kpi
-            label="Alertas de stock"
-            value={stats && integer.format(stats.stockBajo)}
-            hint={stats ? `${stats.sinStock} sin existencias` : ""}
-            tone={stats && stats.stockBajo > 0 ? "warn" : undefined}
-          />
+        <div>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-sm font-medium text-mute">Agregados recientemente</h2>
+            <button onClick={load} className="flex items-center gap-1.5 text-xs text-mute transition-colors hover:text-ink">
+              <RefreshCw size={13} className={loading ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />
+              Actualizar
+            </button>
+          </div>
+          <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+            {latest
+              ? latest.map((p, i) => (
+                  <li key={p.id} className={i > 2 ? "hidden sm:block" : ""}>
+                    <Link href={`/productos?q=${encodeURIComponent(p.sku)}`} className="block transition-transform duration-200 hover:-translate-y-1 motion-reduce:hover:translate-y-0">
+                      <GameCover sku={p.sku} nombre={p.nombre} plataforma={p.plataforma} categoria={p.categoria} agotado={p.stock === 0} />
+                    </Link>
+                  </li>
+                ))
+              : Array.from({ length: 5 }, (_, i) => (
+                  <li key={i} className={i > 2 ? "hidden sm:block" : ""}>
+                    <CoverSkeleton />
+                  </li>
+                ))}
+          </ul>
+        </div>
+      </section>
+
+      {error && <ErrorPanel message={error} onRetry={load} />}
+
+      {/* Indicadores calculados por Oracle (GET /api/stats) */}
+      <section aria-label="Indicadores del inventario" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line-soft bg-deep lg:grid-cols-4">
+        <Figure label="Productos registrados" value={stats && integer.format(stats.totalProductos)} note="Filas en PRODUCTOS" />
+        <Figure label="Unidades en almacén" value={stats && integer.format(stats.totalUnidades)} note="SUM(STOCK)" />
+        <Figure label="Valor del inventario" value={stats && money.format(stats.valorInventario)} note="SUM(STOCK × PRECIO)" />
+        <Figure
+          label="Por reabastecer"
+          value={stats && integer.format(stats.stockBajo)}
+          note={stats ? `${stats.sinStock} agotado${stats.sinStock === 1 ? "" : "s"}` : ""}
+          tone={stats && stats.stockBajo > 0 ? "warn" : undefined}
+        />
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <section className="rounded-2xl border border-line-soft bg-deep p-6 lg:col-span-2">
+          <h2 className="font-display text-base font-semibold text-ink">Existencias por plataforma</h2>
+          <p className="mt-1 text-sm text-mute">Unidades disponibles agrupadas en Oracle con GROUP BY.</p>
+          <ul className="mt-6 space-y-5">
+            {stats
+              ? stats.porPlataforma.map((p) => {
+                  const theme = platformTheme(p.plataforma);
+                  return (
+                    <li key={p.plataforma}>
+                      <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                        <span className="text-ink">{p.plataforma}</span>
+                        <span className="text-xs text-mute tabular-nums">
+                          {integer.format(p.unidades)} unidades, {p.productos} {p.productos === 1 ? "título" : "títulos"}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-raise">
+                        <div className="h-full rounded-full" style={{ width: `${(p.unidades / maxUnits) * 100}%`, background: theme.color }} />
+                      </div>
+                    </li>
+                  );
+                })
+              : Array.from({ length: 4 }, (_, i) => <li key={i} className="h-9 animate-pulse rounded-lg bg-raise motion-reduce:animate-none" />)}
+          </ul>
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-5">
-          <section className="rounded-xl border border-ink-800 bg-ink-900 xl:col-span-2">
-            <h2 className="flex items-center gap-2 border-b border-ink-800 px-5 py-4 text-sm font-medium text-white">
-              <Boxes size={16} className="text-volt" aria-hidden /> Existencias por plataforma
-            </h2>
-            <ul className="space-y-4 px-5 py-5">
-              {stats?.porPlataforma.map((p) => (
-                <li key={p.plataforma}>
-                  <div className="mb-1.5 flex justify-between text-sm">
-                    <span className="text-soft">{p.plataforma}</span>
-                    <span className="font-mono text-xs text-mute">
-                      {integer.format(p.unidades)} u · {p.productos} SKU
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-ink-800">
-                    <div className="h-full rounded-full bg-volt" style={{ width: `${(p.unidades / maxUnits) * 100}%` }} />
-                  </div>
-                </li>
-              ))}
-              {!stats && !error && <li className="text-sm text-mute">Cargando...</li>}
-            </ul>
-          </section>
+        <section className="rounded-2xl border border-line-soft bg-deep p-6 lg:col-span-3">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="font-display text-base font-semibold text-ink">Por reabastecer</h2>
+            <Link href="/productos" className="text-sm text-plasma hover:underline">
+              Ir al catálogo
+            </Link>
+          </div>
+          <p className="mt-1 text-sm text-mute">Productos con existencias iguales o menores a su stock mínimo.</p>
 
-          <section className="rounded-xl border border-ink-800 bg-ink-900 xl:col-span-3">
-            <div className="flex items-center justify-between border-b border-ink-800 px-5 py-4">
-              <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-                <AlertTriangle size={16} className="text-warn" aria-hidden /> Requieren reabastecimiento
-              </h2>
-              <Link href="/productos" className="flex items-center gap-1 text-xs text-signal hover:underline">
-                Ver catalogo <ArrowRight size={13} aria-hidden />
-              </Link>
-            </div>
-            {low.length === 0 ? (
-              <p className="flex items-center gap-2 px-5 py-6 text-sm text-mute">
-                <PackageX size={16} aria-hidden /> {loading ? "Cargando..." : "Ningun producto por debajo del minimo."}
-              </p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left font-mono text-[10px] tracking-wider text-mute uppercase">
-                    <th className="px-5 py-2 font-normal">SKU</th>
-                    <th className="px-2 py-2 font-normal">Producto</th>
-                    <th className="px-5 py-2 text-right font-normal whitespace-nowrap">Stock / min</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {low.map((p) => (
-                    <tr key={p.id} className="border-t border-ink-800">
-                      <td className="px-5 py-2.5 font-mono text-xs whitespace-nowrap text-mute">{p.sku}</td>
-                      <td className="px-2 py-2.5 text-soft">
-                        {p.nombre} <span className="text-mute">· {p.plataforma}</span>
-                      </td>
-                      <td className={`px-5 py-2.5 text-right font-mono ${p.stock === 0 ? "text-danger" : "text-warn"}`}>
-                        {p.stock} / {p.stockMinimo}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-        </div>
+          {products && restock.length === 0 && (
+            <p className="mt-6 rounded-xl bg-raise/60 px-4 py-5 text-sm text-mute">Todo el catálogo está por encima de su stock mínimo.</p>
+          )}
+          <ul className="mt-5 divide-y divide-line-soft">
+            {restock.map((p) => (
+              <li key={p.id} className="flex items-center gap-4 py-3">
+                <GameCover sku={p.sku} nombre={p.nombre} plataforma={p.plataforma} categoria={p.categoria} className="w-11 shrink-0 rounded-md [&_p]:hidden" decorative />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">{p.nombre}</p>
+                  <p className="text-xs text-mute">{p.plataforma}</p>
+                </div>
+                <p className={`text-right text-sm tabular-nums ${p.stock === 0 ? "text-danger" : "text-warn"}`}>
+                  <span className="font-semibold">{p.stock === 0 ? "Agotado" : `${p.stock} en stock`}</span>
+                  <span className="block text-xs text-mute">mínimo {p.stockMinimo}</span>
+                </p>
+              </li>
+            ))}
+            {!products && !error && Array.from({ length: 3 }, (_, i) => <li key={i} className="my-2 h-12 animate-pulse rounded-lg bg-raise motion-reduce:animate-none" />)}
+          </ul>
+        </section>
       </div>
-    </>
+    </div>
   );
 }
 
-function Kpi({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string | null;
-  hint: string;
-  tone?: "warn";
-}) {
+function Figure({ label, value, note, tone }: { label: string; value: string | null; note: string; tone?: "warn" }) {
   return (
-    <div className="bg-ink-900 px-5 py-5">
-      <p className="text-xs text-mute">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold tabular-nums ${tone === "warn" ? "text-warn" : "text-white"}`}>
-        {value ?? <span className="inline-block h-7 w-20 animate-pulse rounded bg-ink-800" />}
+    <div className="border-line-soft px-5 py-5 not-last:border-r max-lg:nth-2:border-r-0 max-lg:nth-[-n+2]:border-b sm:px-6">
+      <p className="text-[13px] text-mute">{label}</p>
+      <p className={`mt-2 font-display text-xl font-semibold tabular-nums sm:text-2xl ${tone === "warn" ? "text-warn" : "text-ink"}`}>
+        {value ?? <span className="inline-block h-7 w-24 animate-pulse rounded bg-raise align-middle motion-reduce:animate-none" />}
       </p>
-      <p className="mt-1 font-mono text-[11px] text-mute">{hint}</p>
+      <p className="mt-1 font-mono text-[11px] text-faint">{note}</p>
     </div>
   );
 }

@@ -1,20 +1,35 @@
 @import "tailwindcss";
 
+/*
+ * Sistema visual de NEXUS GAMES.
+ * - Fondo de tinta azul (no negro neutro) y superficies en tres niveles.
+ * - Un solo color de accion (plasma). Los demas colores tienen significado:
+ *   estado (ok / warn / danger) o plataforma (franja de cada "caja" de juego).
+ */
 @theme inline {
-  --color-ink-950: #080b11;
-  --color-ink-900: #0d121b;
-  --color-ink-850: #111826;
-  --color-ink-800: #172031;
-  --color-ink-700: #243049;
-  --color-ink-600: #34415d;
-  --color-mute: #8b97ad;
-  --color-soft: #c3cbd9;
-  --color-signal: #2dd4bf;
-  --color-signal-dim: #134e4a;
-  --color-volt: #8b7cf6;
-  --color-warn: #f5b84b;
-  --color-danger: #f26d6d;
-  --font-sans: var(--font-plex-sans);
+  --color-abyss: #0e1322;
+  --color-deep: #141a2c;
+  --color-raise: #1c2338;
+  --color-line: #2a3350;
+  --color-line-soft: #212944;
+  --color-ink: #e9edf8;
+  --color-mute: #8f99b6;
+  --color-faint: #5e688a;
+
+  --color-plasma: #8e7dff;
+  --color-plasma-ink: #15103a;
+
+  --color-ok: #43d29b;
+  --color-warn: #f4b74a;
+  --color-danger: #ff6f6f;
+
+  --color-ps: #3e7bfa;
+  --color-xbox: #33b864;
+  --color-switch: #f2414e;
+  --color-pc: #f0a63a;
+
+  --font-sans: var(--font-onest);
+  --font-display: var(--font-unbounded);
   --font-mono: var(--font-plex-mono);
 }
 
@@ -23,20 +38,53 @@ html {
 }
 
 body {
-  background: var(--color-ink-950);
-  color: #e6ebf3;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgb(142 125 255 / 0.09), transparent 60%),
+    var(--color-abyss);
+  background-attachment: fixed;
+  color: var(--color-ink);
 }
 
 ::selection {
-  background: var(--color-signal-dim);
+  background: rgb(142 125 255 / 0.35);
 }
 
 /* Foco visible y consistente para navegacion por teclado */
-:where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--color-signal);
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-plasma);
   outline-offset: 2px;
 }
 
 input[type="number"]::-webkit-inner-spin-button {
   opacity: 0.4;
+}
+
+/* Apertura de dialogos: escala y opacidad breves, solo si el usuario no pidio reducir movimiento */
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: dialog-in 160ms ease-out;
+  }
+  dialog[open]::backdrop {
+    animation: backdrop-in 160ms ease-out;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }

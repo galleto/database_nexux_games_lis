@@ -1,0 +1,16 @@
+# UI E2E contra Oracle XE local con escrituras (2026-12-09 10:10 CST, Node v24.24.0)
+UI E2E -> http://localhost:3203 | verificacion en Oracle local | con escrituras (SKU NX-TEST-UI-101004)
+[OK] Inicio cargado; estado "Oracle conectado" verificado por /api/health
+[OK] SELECT: catalogo con 10 productos = SELECT COUNT(*) en Oracle (10)
+[OK] Vista de tabla con ID, SKU, categoria, plataforma, precio, stock y fecha
+[OK] Busqueda "Moss": 1 resultado(s) = Oracle (1)
+[OK] Filtro "Nintendo Switch 2": 2 producto(s) = Oracle (2)
+[OK] Validacion de campos visible en el formulario
+[OK] INSERT por la interfaz. Oracle: 17 | NX-TEST-UI-101004 | Prueba de interfaz NEXUS | 1599.9 | 15
+[OK] Error ORA-00001 (SKU duplicado) traducido y mostrado
+[OK] UPDATE por la interfaz. Oracle: Prueba de interfaz NEXUS Deluxe | 1899 | 40
+[OK] DELETE por la interfaz. Filas en Oracle con ese SKU: 0
+[OK] Arquitectura: API y Oracle verificados; sesion NEXUS_APP
+[OK] Vista movil (390 px)
+UI E2E: TODAS LAS PRUEBAS PASARON
+exit=0

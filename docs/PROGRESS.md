@@ -1,6 +1,6 @@
 # Progreso de NEXUS GAMES
 
-**Última actualización:** 2026-12-09, ~05:10 (CST)
+**Última actualización:** 2026-12-09, ~10:20 (CST)
 **Fase actual:** listo para entrega (código, pruebas y manual completos).
 
 ## Requisitos de la rúbrica
@@ -26,10 +26,13 @@
 | Preparación para producción (seguridad) | LISTO PARA DESPLEGAR, sin desplegar (2026-12-09): Basic Auth en todo el frontend (`src/proxy.ts`); clave `x-api-key` entre Vercel y Render, exigida por Express en todas las rutas salvo `/api/healthz`; límite de peticiones (120/min general, 30/min escrituras). En la nube, la API no arranca sin `API_KEY`. El build del frontend falla sin `BACKEND_URL`. Node 24 fijado; `render.yaml` sin secretos; guía en `docs/DEPLOY.md`. Pruebas con Node 24: `test-security.sh` 29/29 y `test-crud.sh` en la nube 13/13 (evidencias `prueba-seguridad.txt` y `prueba-crud-cloud.txt`) |
 | Health check y diagnóstico (Render) | CORREGIDO, sin desplegar (2026-12-09). El primer deploy quedó en *In progress* porque `/api/healthz` consultaba Oracle y desde Render la conexión no se completa (en Thin, "Pool creado" no prueba la conexión). Ahora `/api/healthz` responde 200 sin Oracle; el arranque verifica la conexión en segundo plano y registra el código de error sin secretos; `queueTimeout` es de 15 s; Oracle no disponible devuelve 503. Probado con Oracle inalcanzable: healthz 200 en ~2 ms; /health 401 sin clave y 503 con clave (15 s). Con Oracle real: "Conexion verificada como NEXUS_APP"; seguridad 26/26 (`SKIP_WRITES=1`); CRUD sin escrituras, datos sin cambios (`prueba-crud-lectura-cloud.txt`). PENDIENTE: revisar la ACL de la base en OCI |
 | Diagnóstico Oracle por etapas | IMPLEMENTADO, sin desplegar (2026-12-09). Render informa `NJS-040`, que oculta el error real porque el alias reintenta 20 veces. `oracleDiagnostics.ts` separa 6 etapas (archivos, wallet, DNS, TCP, TLS/mTLS, Oracle) con tiempos máximos; se ejecuta solo si falla la conexión o con `DIAG_ORACLE=1` (cualquier otro valor equivale a 0 y no impide arrancar); también con `npm run diag:oracle`. Probado: conexión correcta (6/6 OK) y 7 fallos simulados, cada uno detectado en su etapa (evidencia local `diagnostico-oracle.txt`, excluida de Git porque contiene huellas del wallet); sin fugas de secretos, hosts ni IPs; healthz 200 durante el diagnóstico; seguridad 26/26; CRUD sin escrituras, datos sin cambios. PENDIENTE: desplegar y leer el resultado `[diag]` en Render |
-| Despliegue público | PENDIENTE (P2) |
+| Despliegue público | BACKEND DESPLEGADO en Render (verificado 2026-12-09 10:13: `/api/healthz` 200, `/api/products` y `/api/health` 401 sin clave; la conexión Render → Oracle la confirmó el usuario en el log tras corregir la contraseña del wallet). FRONTEND en Vercel: PENDIENTE de URL y verificación |
+| Rediseño de la interfaz y manual v2 | IMPLEMENTADO Y PROBADO, sin commit ni deploy (2026-12-09). Tema oscuro, cabecera con estado verificado por `/api/health` (5 estados, nunca "conectado" sin verificar), Inicio, Catálogo (búsqueda, filtros, orden, cuadrícula/tabla, portadas generadas sin cambiar el esquema), página Arquitectura con datos en vivo; mismos contratos de API. Pruebas con Node 24: UI e2e contra Oracle Cloud en solo lectura 9/9 con datos sin cambios (`prueba-ui-e2e-cloud.txt`); UI e2e con escrituras contra XE local 12/12, 0 registros de prueba restantes (`prueba-ui-e2e-local-v2.txt`); `test-crud.sh` local 10/10 (`prueba-crud-local-v2.txt`); seguridad 26/26 con `SKIP_WRITES=1` (`prueba-seguridad-v2.txt`); typecheck backend y frontend OK; `next build` OK y falla sin `BACKEND_URL`; estados API caída / Oracle caído comprobados. Manual reescrito con 18 secciones y figuras v2 (`docs/screenshots/v2/`); PDF regenerado (57 páginas). `Sidebar.tsx` quedó sin uso (no se borró) |
 | Proveedores, almacenes, movimientos | PENDIENTE (P2) |
 
 ## Pruebas ejecutadas (todas con resultado real)
+
+> Lista de la primera entrega (Oracle XE local). Las pruebas posteriores, en la nube y del rediseño, están en las filas de arriba y en el capítulo 14 del manual.
 
 1. `npm run test:connection`: conexión directa y SELECT a PRODUCTOS → OK.
 2. `scripts/test-crud.sh`: 11 verificaciones por API y comprobación directa en SQL*Plus → TODAS OK.

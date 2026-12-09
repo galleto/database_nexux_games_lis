@@ -10,8 +10,13 @@
 - [x] P1 · Pruebas automatizadas y evidencias
 
 ## Después de la entrega (P2)
-- [ ] Migrar a Oracle Autonomous Database (Always Free), tras confirmar la cuenta y la región
-- [ ] Desplegar el backend (Render u OCI Compute) y el frontend (Vercel)
+- [x] Migrar a Oracle Autonomous Database 26ai (Always Free, `us-phoenix-1`) con usuario `NEXUS_APP` de privilegios mínimos
+- [x] Catálogo de 18 videojuegos reales en la nube
+- [x] Seguridad para producción: Basic Auth, `x-api-key`, límite de peticiones
+- [x] Desplegar el backend en Render (wallet como Secret Files, health check `/api/healthz`)
+- [x] Diagnóstico de conexión Oracle por etapas
+- [x] Rediseño de la interfaz (tema oscuro, portadas generadas, página de arquitectura, estados verificados)
+- [ ] Desplegar el frontend en Vercel y verificarlo en producción
 - [ ] CRUD de categorías y plataformas
 - [ ] Proveedores y relación N:M PRODUCTO_PROVEEDOR
 - [ ] Almacenes, INVENTARIO por almacén y MOVIMIENTOS con un procedimiento PL/SQL transaccional

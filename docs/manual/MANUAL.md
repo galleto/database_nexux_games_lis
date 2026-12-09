@@ -8,7 +8,7 @@
 
 <h1 class="titulo">NEXUS GAMES</h1>
 <p class="subtitulo">Enterprise Video Game Inventory Management System</p>
-<p class="tipo">Manual técnico: conexión de Oracle Database con Node.js (TypeScript)</p>
+<p class="tipo">Manual técnico: conexión de Oracle Autonomous Database con Node.js (TypeScript)</p>
 
 <table class="datos">
 <tr><td>Integrantes</td><td>Gael Adrián Godina Guerrero<br/>Ximena Abigail Martínez Zapata</td></tr>
@@ -21,165 +21,191 @@
 
 ## Índice
 
-1. Introducción
-2. Objetivos
-3. Descripción del sistema
-4. Requerimientos
-5. Herramientas utilizadas
-6. Arquitectura
-7. Diseño de la base de datos (modelo E-R, modelo relacional y diccionario de datos)
-8. Instalación y configuración de Oracle Database
-9. **Conexión de Oracle con el lenguaje de programación, paso a paso**
-10. Implementación del CRUD
-11. Ejecución del sistema
-12. Pruebas realizadas
-13. Solución de problemas
-14. Conclusiones
-15. Bibliografía
-16. Anexos
+1. Introducción y objetivo
+2. Requisitos y tecnologías
+3. Arquitectura del sistema
+4. Diseño de la base de datos
+5. Tablas, relaciones y restricciones
+6. Secuencias y triggers
+7. Instalación y configuración
+8. Frontend (Next.js)
+9. Backend y API REST (Express)
+10. **Conexión con Oracle Autonomous Database**
+11. Oracle Wallet y autenticación mTLS
+12. Despliegue: Vercel, Render y Oracle Cloud
+13. Operaciones CRUD
+14. Pruebas realizadas
+15. Evidencias
+16. Reglas de negocio
+17. Conclusiones
+18. Bibliografía
+- Anexos
+
+> **Cómo leer este manual.** Cada resultado indica si fue **verificado** (ejecutado y comprobado contra Oracle real, con su archivo de evidencia) o si está **pendiente**. Ningún resultado, captura ni dato se inventó. Las capturas se tomaron automáticamente con Playwright durante las pruebas.
 
 <div class="salto"></div>
 
-# INFORMACIÓN DEL PROYECTO
+# 1. Introducción y objetivo
 
-## 1. Introducción
+NEXUS GAMES es un sistema web administrativo para gestionar el catálogo y las existencias de una tienda de videojuegos. Es una herramienta interna de inventario, no una tienda en línea: permite consultar, registrar, modificar y eliminar productos y ver indicadores del inventario.
 
-NEXUS GAMES es un sistema web administrativo para gestionar el catálogo y las existencias de una distribuidora de videojuegos. No es una tienda en línea, sino una herramienta interna de tipo *Inventory Management System*: permite registrar, consultar, modificar y eliminar productos y ver indicadores del inventario.
+El objetivo académico central es demostrar la **conexión real entre un lenguaje de programación y Oracle Database**. Cada acción en la interfaz se convierte en una sentencia SQL (`SELECT`, `INSERT`, `UPDATE` o `DELETE`) que se ejecuta sobre la tabla `PRODUCTOS` almacenada en **Oracle Autonomous Database 26ai**, en Oracle Cloud. No se usan datos simulados, almacenamiento local ni otra base de datos.
 
-El objetivo académico central del proyecto es demostrar la **conexión real entre un lenguaje de programación y Oracle Database**. Cada operación que el usuario hace en la interfaz se ejecuta como una sentencia SQL (`SELECT`, `INSERT`, `UPDATE` o `DELETE`) sobre las tablas almacenadas en Oracle. No se usan datos simulados ni almacenamiento local.
+### 1.1 Objetivo general
 
-## 2. Objetivos
+Desarrollar una aplicación web conectada a Oracle Database que administre el catálogo de productos de una tienda de videojuegos mediante consultas, inserciones, modificaciones y eliminaciones sobre un esquema relacional correcto.
 
-### 2.1 Objetivo general
-
-Desarrollar una aplicación web conectada a Oracle Database que permita administrar el catálogo de productos de una distribuidora de videojuegos mediante operaciones de consulta, inserción, modificación y eliminación sobre un esquema relacional correcto.
-
-### 2.2 Objetivos específicos
+### 1.2 Objetivos específicos
 
 - Diseñar un esquema relacional normalizado con claves primarias, claves foráneas y restricciones `NOT NULL`, `UNIQUE` y `CHECK`.
-- Instalar y configurar Oracle Database y crear un usuario de aplicación.
-- Conectar Node.js con Oracle mediante el driver oficial **node-oracledb**.
-- Implementar una API REST que ejecute consultas SQL parametrizadas.
+- Crear la base de datos en Oracle Cloud con un usuario de aplicación de privilegios mínimos.
+- Conectar Node.js con Oracle mediante el driver oficial **node-oracledb**, con autenticación mutua TLS (mTLS).
+- Implementar una API REST que ejecute SQL parametrizado.
 - Construir una interfaz web que consuma la API y muestre los datos reales.
-- Verificar con pruebas que cada operación modifica los registros en Oracle.
+- Verificar con pruebas automatizadas que cada operación modifica los registros en Oracle.
 
-## 3. Descripción del sistema
+### 1.3 Módulos del sistema
 
-El sistema tiene dos pantallas:
-
-| Módulo | Función | Operaciones SQL |
+| Módulo | Función | SQL principal |
 |---|---|---|
-| **Dashboard** | Indicadores: productos registrados, existencias totales, valor del inventario, alertas de stock bajo y existencias por plataforma | `SELECT` con `COUNT`, `SUM`, `CASE`, `JOIN`, `GROUP BY` |
-| **Productos** | Listado, búsqueda, alta, edición y baja de videojuegos | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
+| **Inicio** | Indicadores del inventario, existencias por plataforma, productos por reabastecer y últimos registros | `SELECT` con `COUNT`, `SUM`, `CASE`, `JOIN`, `GROUP BY` |
+| **Catálogo** | Búsqueda, filtros, alta, edición y baja de videojuegos | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
+| **Arquitectura** | Estado de la conexión comprobado en vivo y recorrido de una operación | `SELECT ... FROM DUAL` |
 
-Además, la barra lateral muestra el **estado de la conexión con Oracle** (versión del servidor, usuario y servicio), obtenido con una consulta real a `DUAL`.
-
-## 4. Requerimientos
-
-### 4.1 Requerimientos funcionales
+### 1.4 Requerimientos funcionales
 
 | ID | Requerimiento |
 |---|---|
 | RF-01 | Listar los productos almacenados en Oracle con su categoría y plataforma. |
-| RF-02 | Buscar productos por nombre o SKU. |
+| RF-02 | Buscar productos por nombre o SKU, y filtrarlos por plataforma y categoría. |
 | RF-03 | Registrar un producto nuevo (INSERT). |
 | RF-04 | Modificar un producto existente (UPDATE). |
-| RF-05 | Eliminar un producto previa confirmación (DELETE). |
+| RF-05 | Eliminar un producto con confirmación previa (DELETE). |
 | RF-06 | Mostrar indicadores de inventario calculados por Oracle. |
 | RF-07 | Validar los datos y mostrar mensajes de éxito y de error. |
+| RF-08 | Mostrar el estado real de la conexión con la API y con Oracle. |
 
-### 4.2 Requerimientos no funcionales
+### 1.5 Requerimientos no funcionales
 
-- Las credenciales de Oracle solo existen en el servidor (archivo `.env`), nunca en el navegador ni en GitHub.
-- Todas las consultas usan variables de enlace (*bind variables*) para prevenir la inyección SQL.
+- Las credenciales de Oracle solo existen en el servidor (variables de entorno y Secret Files). Nunca llegan al navegador ni a GitHub.
+- Todas las consultas usan variables de enlace (*bind variables*) para evitar la inyección SQL.
 - Las conexiones se administran con un *pool* y siempre se liberan.
-- La interfaz es responsive y navegable con teclado.
+- El acceso al sitio exige usuario y contraseña. La API solo responde con una clave compartida entre servicios.
+- La interfaz es responsive, se puede usar con teclado y respeta la preferencia de movimiento reducido.
 
-### 4.3 Requisitos de software y hardware
+<div class="salto"></div>
 
-| Elemento | Versión utilizada |
+# 2. Requisitos y tecnologías
+
+### 2.1 Tecnologías
+
+| Capa | Tecnología | Versión | Uso |
+|---|---|---|---|
+| Base de datos (producción) | **Oracle Autonomous Database 26ai** (`NEXUSGAMES`, región `us-phoenix-1`) | Servidor 23.26.4.1.0 | Base de datos del proyecto (obligatoria) |
+| Base de datos (desarrollo) | Oracle Database 21c Express Edition en Docker (`nexus-oracle`) | 21.3.0.0.0 | Pruebas locales con escrituras |
+| Driver | **node-oracledb**, modo Thin | 26.1.0 | Conexión de Node.js con Oracle, sin Instant Client |
+| Backend | Node.js + TypeScript + Express | Node 24 · Express 5 | API REST |
+| Validación | Zod | 4 | Validación de datos en el backend |
+| Frontend | Next.js + React + Tailwind CSS | 16.5.1 · 19.3.1 · 4.3.3 | Interfaz web |
+| Hospedaje | Vercel (frontend), Render (backend), Oracle Cloud Infrastructure (base de datos) | Planes gratuitos | Despliegue |
+| Pruebas | Bash + curl, Playwright, SQL\*Plus | | Pruebas automatizadas verificadas en Oracle |
+| Control de versiones | Git / GitHub | | Repositorio |
+
+### 2.2 Requisitos para ejecutar el proyecto en un equipo
+
+| Elemento | Requisito |
 |---|---|
-| Sistema operativo | Linux (CachyOS, kernel 7.3) |
-| Docker | Engine con el servicio activo |
-| Oracle Database | 21c Express Edition 21.3.0.0.0 (imagen `gvenzl/oracle-xe:21-slim`) |
-| Node.js | v26.13.1 (instalado con nvm) |
-| RAM recomendada | 4 GB libres como mínimo (Oracle XE usa ~2 GB) |
+| Node.js | 24.x (instalado con nvm). Ambos `package.json` lo fijan en `engines` |
+| Cuenta de Oracle Cloud | Autonomous Database con su wallet descargado (sección 11) |
+| Docker | Solo para la base local de desarrollo (sección 7.4) |
+| Sistema operativo | Linux, macOS o Windows. El desarrollo se hizo en Linux |
+| RAM | 4 GB libres si se usa Oracle XE local (usa ~2 GB). Para usar solo la nube basta con menos |
 
-## 5. Herramientas utilizadas
+<div class="salto"></div>
 
-| Herramienta | Uso |
-|---|---|
-| **Oracle Database 21c XE** | Sistema gestor de base de datos (obligatorio). |
-| **SQL\*Plus** | Cliente de línea de comandos de Oracle (incluido en el contenedor) para ejecutar los scripts y verificar los datos. |
-| **Docker** | Ejecuta Oracle en un contenedor aislado y reproducible. |
-| **Node.js + TypeScript** | Lenguaje de programación del backend. |
-| **node-oracledb 26.1.0** | Driver oficial de Oracle para Node.js (modo Thin). |
-| **Express 5** | Framework para la API REST. |
-| **Zod 4** | Validación de datos en el backend. |
-| **Next.js 16 + React 19 + Tailwind CSS 4** | Interfaz web. |
-| **Playwright** | Pruebas automatizadas de la interfaz. |
-| **Git / GitHub** | Control de versiones. |
+# 3. Arquitectura del sistema
 
-## 6. Arquitectura
+### 3.1 Vista general
 
 <pre class="mermaid">
 flowchart LR
-    U[Usuario<br/>navegador] -->|HTTP :3000| F[Frontend<br/>Next.js + React]
-    F -->|"/api/* (rewrite)"| B[Backend API REST<br/>Node.js + Express + TS]
-    B -->|"node-oracledb (Thin)<br/>TCP :1521 · pool"| O[(Oracle Database 21c XE<br/>XEPDB1 · esquema NEXUS_APP)]
+    U["Usuario<br/>navegador"] -->|"HTTPS<br/>usuario y contraseña"| V["Vercel<br/>Next.js 16 · proxy.ts"]
+    V -->|"HTTPS /api/*<br/>+ x-api-key"| R["Render<br/>Express 5 · API REST"]
+    R -->|"node-oracledb Thin<br/>TCPS + mTLS (wallet)"| O[("Oracle Cloud<br/>Autonomous Database 26ai<br/>esquema NEXUS_APP")]
 </pre>
 
-El sistema sigue una arquitectura de **tres capas**:
+El sistema tiene **tres capas**, cada una en un servicio distinto:
 
-1. **Presentación (frontend):** Next.js. El navegador solo llama a `/api/...` en su mismo origen; Next.js reenvía esas peticiones al backend. Así el frontend nunca conoce credenciales de Oracle.
-2. **Lógica y acceso a datos (backend):** Express organizado en capas:
-   - `config/`: variables de entorno y **módulo de conexión a Oracle** (`db.ts`).
-   - `repositories/`: **único lugar con SQL**.
-   - `controllers/`: convierten peticiones HTTP en llamadas al repositorio y validan los datos.
-   - `routes/`: definen los endpoints.
-   - `middleware/`: manejo centralizado de errores (traduce los códigos ORA).
-3. **Datos:** Oracle Database, con el esquema del usuario `NEXUS_APP`.
+1. **Presentación (Vercel).** Next.js sirve la interfaz. El navegador solo llama a `/api/...` en su mismo origen. El proxy de Next.js (`src/proxy.ts`) pide usuario y contraseña, quita las credenciales del navegador y reenvía la petición a Render con la clave `x-api-key`.
+2. **Lógica y acceso a datos (Render).** Express valida la clave y los datos, ejecuta el SQL y traduce los errores de Oracle.
+3. **Datos (Oracle Cloud).** Autonomous Database guarda las tablas en el esquema `NEXUS_APP`. Solo acepta conexiones cifradas y autenticadas con el certificado del wallet (mTLS).
 
-### Endpoints de la API
+### 3.2 Recorrido de una operación
 
-| Método | Ruta | Operación SQL | Respuesta |
+El siguiente diagrama muestra lo que ocurre cuando el usuario guarda un producto nuevo. Las otras operaciones siguen el mismo camino; solo cambia la sentencia SQL.
+
+<pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant N as Next.js (Vercel)
+    participant E as Express (Render)
+    participant D as node-oracledb
+    participant O as Oracle Cloud
+    U->>N: POST /api/products (formulario)
+    N->>N: Verifica usuario y contraseña
+    N->>E: Reenvía con x-api-key
+    E->>E: Valida la clave y los datos (Zod)
+    E->>D: execute(INSERT ... RETURNING, binds)
+    D->>O: Sesión del pool (TCPS + mTLS)
+    O->>O: Trigger asigna ID y verifica restricciones
+    O-->>D: ID_PRODUCTO nuevo · COMMIT
+    D-->>E: outBinds.id
+    E-->>N: 201 Created + producto
+    N-->>U: Mensaje "Producto registrado con ID N"
+</pre>
+
+Si Oracle rechaza la operación (por ejemplo, un SKU duplicado), el error `ORA-00001` regresa por el mismo camino y Express lo traduce a un mensaje en español con código HTTP 409.
+
+### 3.3 Entornos
+
+El mismo código se conecta a dos bases de datos. La variable `DB_ENV` elige cuál:
+
+| `DB_ENV` | Base de datos | Uso | Variables |
 |---|---|---|---|
-| GET | `/api/health` | `SELECT ... FROM DUAL` | Estado de la conexión |
-| GET | `/api/products?q=` | `SELECT` + `JOIN` (con filtro opcional) | 200 + lista |
-| GET | `/api/products/:id` | `SELECT ... WHERE ID_PRODUCTO = :id` | 200 / 404 |
-| POST | `/api/products` | `INSERT ... RETURNING ID_PRODUCTO` | 201 / 400 / 409 |
-| PUT | `/api/products/:id` | `UPDATE ... WHERE ID_PRODUCTO = :id` | 200 / 400 / 404 / 409 |
-| DELETE | `/api/products/:id` | `DELETE ... WHERE ID_PRODUCTO = :id` | 204 / 404 |
-| GET | `/api/categories`, `/api/platforms` | `SELECT` de catálogos | 200 |
-| GET | `/api/stats` | `SELECT` agregados | 200 |
+| `cloud` | Autonomous Database `NEXUSGAMES` | **Producción** (Render) y pruebas contra la nube | `backend/.env.cloud` (local) o variables de Render |
+| `local` (predeterminado) | Oracle XE 21c en Docker | Desarrollo y pruebas con escrituras | `backend/.env` |
 
-### Estructura del repositorio
+En modo `cloud`, de `backend/.env` solo se toman las variables que no empiezan con `DB_`, así que las credenciales de los dos entornos nunca se mezclan. Los dos archivos están en `.gitignore`.
+
+### 3.4 Estructura del repositorio
 
 ```
 database_nexux_games_lis/
-├── backend/                 API REST (Node.js + Express + TypeScript)
+├── backend/                     API REST (Node.js + Express + TypeScript)
 │   ├── src/
-│   │   ├── config/          env.ts (variables) · db.ts (conexión Oracle)
-│   │   ├── repositories/    productRepository.ts · catalogRepository.ts (SQL)
-│   │   ├── controllers/     productController.ts
-│   │   ├── routes/          index.ts
-│   │   ├── middleware/      errorHandler.ts
-│   │   ├── validation/      productSchema.ts
-│   │   ├── app.ts           configuración de Express
-│   │   └── server.ts        punto de entrada
-│   ├── scripts/test-connection.ts
-│   └── .env.example
-├── frontend/                Interfaz (Next.js + Tailwind)
-├── database/                Scripts SQL 00–04 y reset_schema.sql
-├── scripts/                 test-crud.sh · ui-e2e.js (pruebas)
-└── docs/                    manual, evidencias, capturas, decisiones
+│   │   ├── config/              env.ts · db.ts (conexión) · oracleDiagnostics.ts
+│   │   ├── repositories/        productRepository.ts · catalogRepository.ts (único lugar con SQL)
+│   │   ├── controllers/         productController.ts
+│   │   ├── routes/              index.ts
+│   │   ├── middleware/          auth.ts · rateLimit.ts · errorHandler.ts
+│   │   ├── validation/          productSchema.ts
+│   │   ├── app.ts · server.ts
+│   └── scripts/                 test-connection · test-cloud-connection · diag-oracle
+│                                cloud-setup · cloud-seed · cloud-catalog · db-query
+├── frontend/                    Interfaz (Next.js 16 + Tailwind 4)
+│   └── src/  app/ (inicio, productos, arquitectura) · components/ · lib/ · proxy.ts
+├── database/                    Scripts SQL 00–05, reset_schema.sql y cloud/
+├── scripts/                     test-crud.sh · test-security.sh · ui-e2e.js · build-manual.js
+├── render.yaml                  Blueprint de Render (sin secretos)
+└── docs/                        manual, evidencias, capturas, guías de despliegue
 ```
 
 <div class="salto"></div>
 
-## 7. Diseño de la base de datos
+# 4. Diseño de la base de datos
 
-### 7.1 Análisis y normalización
+### 4.1 Análisis y normalización
 
 La propuesta inicial guardaba la plataforma y la categoría como texto dentro de `PRODUCTOS`. Eso viola la **tercera forma normal (3FN)**: el nombre de una categoría depende de la categoría, no del producto. Además, permitiría inconsistencias como "PS5", "Ps5" y "PlayStation 5" para la misma consola.
 
@@ -191,7 +217,7 @@ Por eso el esquema separa dos tablas de catálogo:
 
 Relaciones: una categoría clasifica a muchos productos (1:N) y una plataforma tiene muchos productos (1:N).
 
-### 7.2 Modelo entidad-relación
+### 4.2 Modelo entidad-relación
 
 <pre class="mermaid">
 erDiagram
@@ -220,7 +246,7 @@ erDiagram
     }
 </pre>
 
-### 7.3 Modelo relacional
+### 4.3 Modelo relacional
 
 - **CATEGORIAS** (<u>ID_CATEGORIA</u>, NOMBRE, DESCRIPCION)
 - **PLATAFORMAS** (<u>ID_PLATAFORMA</u>, NOMBRE, FABRICANTE)
@@ -228,7 +254,11 @@ erDiagram
   - *ID_CATEGORIA* → CATEGORIAS(ID_CATEGORIA)
   - *ID_PLATAFORMA* → PLATAFORMAS(ID_PLATAFORMA)
 
-### 7.4 Diccionario de datos
+<div class="salto"></div>
+
+# 5. Tablas, relaciones y restricciones
+
+### 5.1 Diccionario de datos
 
 **Tabla CATEGORIAS**
 
@@ -262,18 +292,27 @@ erDiagram
 
 Objetos adicionales: índices `IX_PRODUCTOS_CATEGORIA` e `IX_PRODUCTOS_PLATAFORMA` sobre las claves foráneas (Oracle no los crea automáticamente), secuencias `SEQ_CATEGORIAS`, `SEQ_PLATAFORMAS` y `SEQ_PRODUCTOS`, y triggers `TRG_*_ID`.
 
-### 7.5 Scripts SQL
+### 5.2 Relaciones
 
-| Archivo | Contenido |
-|---|---|
-| `database/00_create_user.sql` | Creación manual del usuario de aplicación con privilegios mínimos (equivalente a lo que hizo el contenedor) |
-| `database/01_create_tables.sql` | `CREATE TABLE` de las 3 tablas, restricciones, índices y comentarios |
-| `database/02_sequences.sql` | Secuencias y triggers `BEFORE INSERT` que asignan las claves primarias |
-| `database/03_seed_data.sql` | Datos iniciales: 7 categorías, 4 plataformas y 10 productos |
-| `database/04_validation_queries.sql` | Consultas para verificar tablas, restricciones, relaciones y datos |
-| `database/reset_schema.sql` | Elimina los objetos para recrear el esquema desde cero |
+| Relación | Cardinalidad | Clave foránea | Al borrar el padre |
+|---|---|---|---|
+| CATEGORIAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_CATEGORIA` | Se rechaza (`ORA-02292`) si tiene productos. No hay `ON DELETE CASCADE` |
+| PLATAFORMAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_PLATAFORMA` | Se rechaza (`ORA-02292`) si tiene productos |
 
-Fragmento principal (`01_create_tables.sql`):
+### 5.3 Restricciones (verificadas en Oracle Cloud)
+
+| Tipo | Cantidad | Detalle |
+|---|---:|---|
+| PRIMARY KEY | 3 | Una por tabla |
+| UNIQUE | 3 | `NOMBRE` de categoría, `NOMBRE` de plataforma y `SKU` |
+| NOT NULL | 11 | Columnas obligatorias, con nombre propio |
+| CHECK | 4 | Precio ≥ 0, stock ≥ 0, stock mínimo ≥ 0 y formato de SKU con `REGEXP_LIKE` |
+| FOREIGN KEY | 2 | Producto → categoría y producto → plataforma |
+| **Total** | **23** | `npm run cloud:setup -- --check` informa 23/23 habilitadas y validadas (`esquema-cloud.txt`, `catalogo-real-cloud.txt`) |
+
+Además hay 8 índices: 3 de las claves primarias, 3 de las restricciones UNIQUE y 2 creados a mano sobre las claves foráneas (`IX_PRODUCTOS_CATEGORIA`, `IX_PRODUCTOS_PLATAFORMA`), porque Oracle no los crea automáticamente.
+
+### 5.4 Definición de la tabla principal
 
 ```sql
 CREATE TABLE PRODUCTOS (
@@ -298,7 +337,25 @@ CREATE TABLE PRODUCTOS (
 );
 ```
 
-Generación del identificador (`02_sequences.sql`):
+### 5.5 Scripts SQL
+
+| Archivo | Contenido |
+|---|---|
+| `database/00_create_user.sql` | Creación manual del usuario de aplicación con privilegios mínimos (equivalente a lo que hizo el contenedor) |
+| `database/01_create_tables.sql` | `CREATE TABLE` de las 3 tablas, restricciones, índices y comentarios |
+| `database/02_sequences.sql` | Secuencias y triggers `BEFORE INSERT` que asignan las claves primarias |
+| `database/03_seed_data.sql` | Datos iniciales: 7 categorías, 4 plataformas y 10 productos |
+| `database/04_validation_queries.sql` | Consultas para verificar tablas, restricciones, relaciones y datos |
+| `database/reset_schema.sql` | Elimina los objetos para recrear el esquema desde cero |
+| `database/05_catalogo_real.sql` | Actualiza una base con la carga ficticia anterior al catálogo de 18 videojuegos reales (solo UPDATE e INSERT condicionales) |
+| `database/cloud/00_create_app_user.sql` | Crea `NEXUS_APP` en Autonomous Database con `CREATE SESSION` y cuota en `DATA` (ADB no tiene tablespace `USERS`) |
+| `database/cloud/01_create_schema.sql` | Crea el esquema en la nube reutilizando `01_create_tables.sql` y `02_sequences.sql` sin cambios |
+
+<div class="salto"></div>
+
+# 6. Secuencias y triggers
+
+Cada tabla obtiene su clave primaria de una **secuencia** (`SEQ_CATEGORIAS`, `SEQ_PLATAFORMAS`, `SEQ_PRODUCTOS`, con `START WITH 1` y `NOCACHE`). Un **trigger** `BEFORE INSERT` asigna el siguiente valor cuando el INSERT no trae ID:
 
 ```sql
 CREATE SEQUENCE SEQ_PRODUCTOS START WITH 1 INCREMENT BY 1 NOCACHE;
@@ -313,294 +370,265 @@ END;
 /
 ```
 
+| Objeto | Tipo | Función |
+|---|---|---|
+| `SEQ_CATEGORIAS` / `TRG_CATEGORIAS_ID` | Secuencia + trigger | ID de `CATEGORIAS` |
+| `SEQ_PLATAFORMAS` / `TRG_PLATAFORMAS_ID` | Secuencia + trigger | ID de `PLATAFORMAS` |
+| `SEQ_PRODUCTOS` / `TRG_PRODUCTOS_ID` | Secuencia + trigger | ID de `PRODUCTOS` |
+
+Se eligió secuencia + trigger en lugar de `GENERATED AS IDENTITY` para mostrar estos objetos clásicos de Oracle. La API recupera el ID asignado en la misma sentencia con `RETURNING ID_PRODUCTO INTO :id` (sección 13.2).
+
+> **Huecos en los ID.** Un INSERT que falla (por ejemplo, por SKU duplicado) ya consumió un valor de la secuencia. Por eso en la nube los productos nuevos recibieron los ID 14–21 y no 11–18. Es el comportamiento normal de Oracle: las secuencias no garantizan números consecutivos.
+
+Los 17 objetos del esquema (3 tablas, 3 secuencias, 3 triggers y 8 índices) existen en Oracle Cloud: `npm run cloud:setup -- --check` informó «Objetos esperados presentes: 17/17» (`docs/evidencias/esquema-cloud.txt`).
+
 <div class="salto"></div>
 
-## 8. Instalación y configuración de Oracle Database
+# 7. Instalación y configuración
 
-### 8.1 Decisión: Oracle local en lugar de Oracle Cloud
-
-La primera opción era Oracle Autonomous Database (Always Free) en Oracle Cloud. Al momento del desarrollo, la cuenta seguía en proceso de registro y no se había podido confirmar la disponibilidad del servicio gratuito en la región de origen (Monterrey). Para no bloquear el proyecto se usó **Oracle Database 21c Express Edition**, la edición gratuita oficial de Oracle, ejecutada en un contenedor Docker. **Sigue siendo Oracle Database**: el mismo motor, el mismo SQL y el mismo driver. La sección 9.9 explica qué cambiaría para conectarse a Oracle Cloud.
-
-### 8.2 Paso 1: verificar Docker
-
-Abrir una terminal y comprobar que Docker funciona y que el usuario pertenece al grupo `docker`:
+### 7.1 Clonar el repositorio e instalar dependencias
 
 ```bash
-docker --version
-systemctl is-active docker     # debe responder: active
-groups                         # debe incluir: docker
+git clone <url-del-repositorio> nexus-games && cd nexus-games
+source ~/.nvm/nvm.sh && nvm install 24 && nvm use 24
+cd backend  && npm ci
+cd ../frontend && npm ci
 ```
 
-### 8.3 Paso 2: crear el contenedor de Oracle
+### 7.2 Crear la base de datos en Oracle Cloud
 
-Se usó la imagen `gvenzl/oracle-xe:21-slim`, la imagen comunitaria de Oracle XE más utilizada, mantenida por un empleado de Oracle. Al iniciar por primera vez, la imagen permite crear automáticamente un usuario de aplicación con las variables `APP_USER` y `APP_USER_PASSWORD`.
+1. En la consola de OCI se creó la Autonomous Database **`NEXUSGAMES`** (26ai, Always Free, región Phoenix, `us-phoenix-1`), con acceso desde cualquier lugar y **mTLS obligatorio**.
+2. Se descargó el wallet de la instancia y se extrajo **fuera del repositorio** (sección 11).
+3. Se preparó `backend/.env.cloud.admin` con el usuario ADMIN. Ese archivo solo lo usa el script de preparación.
+4. Se ejecutó la preparación del esquema, que crea `NEXUS_APP` y los 17 objetos y nunca ejecuta `DROP` ni `DELETE`:
 
 ```bash
-docker run -d --name nexus-oracle \
-  -p 1521:1521 \
-  -e ORACLE_PASSWORD="<contraseña_de_SYS_y_SYSTEM>" \
-  -e APP_USER=NEXUS_APP \
-  -e APP_USER_PASSWORD="<contraseña_de_NEXUS_APP>" \
-  -v nexus-oracle-data:/opt/oracle/oradata \
-  gvenzl/oracle-xe:21-slim
+cd backend
+npm run cloud:setup -- --dry-run     # revisa las 19 sentencias sin conectarse
+npm run cloud:setup -- --apply       # crea NEXUS_APP y el esquema (sin datos)
+npm run cloud:setup -- --check       # verifica (solo lectura)
+npm run cloud:seed                   # carga los datos iniciales, solo si las tablas están vacías
+npm run cloud:catalog -- --apply     # pasa al catálogo de 18 videojuegos reales
 ```
 
-| Parámetro | Significado |
+`--apply` genera una contraseña aleatoria para `NEXUS_APP` y la escribe en `backend/.env.cloud` (permisos 600) sin imprimirla. A partir de ahí la aplicación **nunca usa ADMIN**.
+
+### 7.3 Variables de entorno
+
+**Backend** (`backend/.env.cloud` en local; en Render, variables del servicio):
+
+| Variable | Contenido | ¿Secreta? |
+|---|---|---|
+| `DB_ENV` | `cloud` | No |
+| `DB_USER` | `NEXUS_APP` | No |
+| `DB_PASSWORD` | Contraseña de `NEXUS_APP` | **Sí** |
+| `DB_CONNECT_STRING` | Alias TNS `nexusgames_tp` | No |
+| `DB_WALLET_LOCATION` | Carpeta con `tnsnames.ora` y `ewallet.pem` | No |
+| `DB_WALLET_PASSWORD` | Contraseña del wallet | **Sí** |
+| `API_KEY` | Clave compartida con el frontend (≥ 32 caracteres) | **Sí** |
+| `CORS_ORIGIN`, `PORT`, `TRUST_PROXY` | Origen permitido, puerto y proxy de confianza | No |
+
+**Frontend** (`frontend/.env.local` en local; en Vercel, *Environment Variables*). Ninguna lleva el prefijo `NEXT_PUBLIC_`, así que ninguna llega al navegador:
+
+| Variable | Contenido |
 |---|---|
-| `--name nexus-oracle` | Nombre del contenedor |
-| `-p 1521:1521` | Publica el puerto del *listener* de Oracle en la máquina local |
-| `ORACLE_PASSWORD` | Contraseña de los administradores `SYS` y `SYSTEM` |
-| `APP_USER` / `APP_USER_PASSWORD` | Crea el usuario `NEXUS_APP` dentro de la base pluggable `XEPDB1` |
-| `-v nexus-oracle-data:...` | Volumen persistente: los datos sobreviven si el contenedor se reinicia |
+| `BACKEND_URL` | URL del backend. El build falla si falta o, en Vercel, si no usa `https://` |
+| `API_KEY` | La misma clave que en el backend |
+| `APP_USER` / `APP_PASSWORD` | Usuario y contraseña de acceso al sitio |
 
-> Las contraseñas reales se generaron aleatoriamente y se guardaron solo en `backend/.env`, que está excluido de Git. Nunca deben escribirse en el manual ni subirse al repositorio.
+Las plantillas `backend/.env.example` y `frontend/.env.example` no contienen valores reales.
 
-### 8.4 Paso 3: esperar a que la base esté lista
+### 7.4 Base local de desarrollo (opcional)
 
-```bash
-docker logs -f nexus-oracle
-```
-
-Hay que esperar el mensaje:
-
-```
-DATABASE IS READY TO USE!
-```
-
-### 8.5 Paso 4: usuario de aplicación y privilegios
-
-La aplicación **no usa SYS ni SYSTEM**, sino el usuario `NEXUS_APP`, dueño únicamente de las tablas del proyecto (principio de mínimo privilegio). La imagen le asignó los roles `CONNECT` y `RESOURCE` y el privilegio `CREATE VIEW`. Se verificó con:
-
-```sql
-SELECT * FROM SESSION_PRIVS ORDER BY 1;
-SELECT GRANTED_ROLE FROM USER_ROLE_PRIVS;   -- CONNECT, RESOURCE
-SELECT BANNER_FULL FROM V$VERSION;
--- Oracle Database 21c Express Edition Release 21.0.0.0.0 - Production
--- Version 21.3.0.0.0
-```
-
-Si se instala Oracle de otra forma (por ejemplo, en Oracle Cloud), el usuario se crea manualmente con `database/00_create_user.sql`, ejecutado como administrador:
-
-```sql
-CREATE USER NEXUS_APP IDENTIFIED BY "<contraseña>"
-    DEFAULT TABLESPACE USERS QUOTA 100M ON USERS;
-GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE,
-      CREATE TRIGGER, CREATE VIEW TO NEXUS_APP;
-```
-
-### 8.6 Paso 5: crear las tablas y cargar los datos
-
-Se copiaron los scripts al contenedor y se ejecutaron con **SQL\*Plus** como `NEXUS_APP`:
+Para probar escrituras sin tocar la nube se usa Oracle Database 21c XE en Docker, con volumen persistente:
 
 ```bash
-docker cp database/. nexus-oracle:/tmp/nexus/
-docker exec -it nexus-oracle sqlplus NEXUS_APP/<contraseña>@localhost:1521/XEPDB1
+docker run -d --name nexus-oracle -p 1521:1521 \
+  -e ORACLE_PASSWORD="<contraseña_de_SYS>" \
+  -e APP_USER=NEXUS_APP -e APP_USER_PASSWORD="<contraseña_de_NEXUS_APP>" \
+  -v nexus-oracle-data:/opt/oracle/oradata gvenzl/oracle-xe:21-slim
+docker logs -f nexus-oracle            # esperar "DATABASE IS READY TO USE!"
 ```
 
-Dentro de SQL\*Plus:
+Después se ejecutan `database/01_create_tables.sql`, `02_sequences.sql` y `03_seed_data.sql` con SQL\*Plus como `NEXUS_APP`. Resultado real: 3 tablas, 2 índices, 3 secuencias, 3 triggers y 21 filas insertadas (`verificacion-esquema.txt`). La base local conserva la carga de 10 productos ficticios; la nube tiene el catálogo de 18 videojuegos reales.
 
-```sql
-@/tmp/nexus/01_create_tables.sql
-@/tmp/nexus/02_sequences.sql
-@/tmp/nexus/03_seed_data.sql
-@/tmp/nexus/04_validation_queries.sql
+### 7.5 Ejecutar en local
+
+```bash
+# Terminal 1: API contra Oracle Cloud (o DB_ENV=local para XE)
+cd backend && DB_ENV=cloud PORT=4100 npm run dev
+# Terminal 2: interfaz (frontend/.env.local con BACKEND_URL=http://localhost:4100)
+cd frontend && npm run dev            # http://localhost:3000
 ```
-
-Resultado real obtenido: `Table created.` (×3), `Index created.` (×2), `Sequence created.` (×3), `Trigger created.` (×3), 21 filas insertadas y `Commit complete.`. La salida completa de las consultas de verificación está en `docs/evidencias/verificacion-esquema.txt` (anexo B).
 
 <div class="salto"></div>
 
-## 9. Conexión de Oracle con el lenguaje de programación, paso a paso
+# 8. Frontend (Next.js)
 
-Esta sección describe exactamente cómo se conectó **Node.js (TypeScript)** con **Oracle Database** usando el driver oficial **node-oracledb**.
+### 8.1 Organización
 
-### 9.1 Paso 1: instalar Node.js
+| Archivo | Función |
+|---|---|
+| `src/proxy.ts` | Pide usuario y contraseña (Basic Auth) y reenvía `/api/*` al backend con `x-api-key`. Quita `authorization`, cookies y `host` antes de reenviar |
+| `src/app/page.tsx` | **Inicio:** indicadores, existencias por plataforma, productos por reabastecer y últimos registros |
+| `src/app/productos/page.tsx` | **Catálogo:** búsqueda, filtros, orden, vista de cuadrícula o tabla, y el CRUD completo |
+| `src/app/arquitectura/page.tsx` | **Arquitectura:** estado verificado en vivo, recorrido de una operación, SQL de cada acción y modelo de datos |
+| `src/components/HealthProvider.tsx` | Consulta `/api/health` cada 30 s y comparte el estado con toda la interfaz |
+| `src/components/ProductForm.tsx` | Formulario con validación inmediata y vista previa de la portada |
+| `src/components/GameCover.tsx` | Portada generada para cada producto (ver 8.3) |
+| `src/lib/api.ts` | Cliente de la API: todas las llamadas pasan por `/api` |
 
-Se usó **nvm** (Node Version Manager), que permite instalar Node.js sin permisos de administrador. En el equipo de desarrollo nvm ya estaba instalado; en un equipo nuevo se instala con la primera línea:
+### 8.2 Estado de la conexión: nunca se muestra sin verificar
+
+El indicador de la cabecera y la página **Arquitectura** muestran solo lo que `GET /api/health` acaba de confirmar. Esa ruta ejecuta una consulta real a `DUAL` en Oracle. Los estados posibles son:
+
+| Estado | Cuándo aparece |
+|---|---|
+| **Comprobando conexión** | Mientras llega la primera respuesta |
+| **Oracle conectado** | La API respondió y Oracle ejecutó la consulta. Se muestra la latencia |
+| **Oracle no disponible** | La API respondió 503: no pudo abrir una sesión en Oracle |
+| **API sin respuesta** | El backend no respondió (por ejemplo, Render arrancando tras un periodo sin uso) |
+| **Acceso a la API rechazado** | La API respondió 401: la clave entre servicios no coincide |
+
+Los estados de error se probaron con servicios caídos a propósito. Con la API apagada, la interfaz mostró «API sin respuesta» y ninguna vez «Oracle conectado». Con una base inalcanzable mostró «Oracle no disponible», y la página de arquitectura dejó la sesión como «Sin verificar».
+
+### 8.3 Diseño visual
+
+- **Tema oscuro** con un color de acento violeta y un color por plataforma (PlayStation, Xbox, Nintendo y PC), que se usa en las portadas, los filtros y las barras de existencias.
+- **Portadas generadas.** La tabla `PRODUCTOS` no tiene columna de imagen y el esquema no se modificó. Cada producto recibe una portada dibujada con CSS a partir de sus propios datos: una franja con el color de la plataforma, un tono según la categoría y un patrón derivado del SKU. No se usan imágenes con derechos de autor.
+- **Estados de interfaz.** Esqueletos mientras carga, mensaje de error con botón «Reintentar» y aviso de arranque en frío de Render, estado vacío con acción sugerida, mensajes de éxito y confirmación de borrado que muestra la sentencia `DELETE`.
+- **Responsive y accesible.** Funciona desde 390 px de ancho. Los campos tienen etiquetas asociadas, el foco es visible y las animaciones se desactivan con «reducir movimiento».
+
+<div class="salto"></div>
+
+# 9. Backend y API REST (Express)
+
+### 9.1 Capas
+
+| Capa | Archivo | Responsabilidad |
+|---|---|---|
+| Configuración | `config/env.ts` | Lee y valida las variables. Sin las obligatorias, el servidor no arranca |
+| Conexión | `config/db.ts` | Pool de node-oracledb y traducción de errores sin secretos |
+| Datos | `repositories/*.ts` | **Único lugar con SQL**, siempre con *bind variables* |
+| Lógica | `controllers/productController.ts` | Valida con Zod y llama al repositorio |
+| Rutas | `routes/index.ts` | Define los endpoints |
+| Seguridad | `middleware/auth.ts`, `rateLimit.ts` | Clave `x-api-key` (comparación de tiempo constante) y límite de peticiones |
+| Errores | `middleware/errorHandler.ts` | Traduce `ORA-` y `NJS-` a HTTP con mensajes en español |
+
+### 9.2 Endpoints
+
+| Método | Ruta | SQL | Respuestas |
+|---|---|---|---|
+| GET | `/api/healthz` | Ninguno (pública) | 200 `{"status":"ok"}` |
+| GET | `/api/health` | `SELECT SYSTIMESTAMP, USER, SYS_CONTEXT(...) FROM DUAL` | 200 / 503 |
+| GET | `/api/products?q=` | `SELECT` + `JOIN` con filtro opcional | 200 |
+| GET | `/api/products/:id` | `SELECT ... WHERE ID_PRODUCTO = :id` | 200 / 404 |
+| POST | `/api/products` | `INSERT ... RETURNING ID_PRODUCTO INTO :id` | 201 / 400 / 409 |
+| PUT | `/api/products/:id` | `UPDATE ... WHERE ID_PRODUCTO = :id` | 200 / 400 / 404 / 409 |
+| DELETE | `/api/products/:id` | `DELETE ... WHERE ID_PRODUCTO = :id` | 204 / 404 |
+| GET | `/api/categories`, `/api/platforms` | `SELECT` de catálogos | 200 |
+| GET | `/api/stats` | Agregados con `COUNT`, `SUM`, `CASE` y `GROUP BY` | 200 |
+
+Todas las rutas, salvo `/api/healthz`, exigen la cabecera `x-api-key` y responden 401 sin ella. `/api/healthz` existe para el *health check* de Render: responde al instante sin consultar Oracle, de modo que el despliegue no depende de la base de datos.
+
+### 9.3 Seguridad
+
+- **Límite de peticiones:** 120 por minuto en general y 30 escrituras por minuto por visitante. Al superarlo se responde 429.
+- **Falla cerrado:** con `DB_ENV=cloud`, la API no arranca sin `API_KEY`. En producción, el frontend responde 503 si le faltan sus variables.
+- **Sin datos internos:** en la nube, `/api/health` no muestra el nombre del servicio de Oracle, sino «Oracle Autonomous Database». Los registros nunca imprimen contraseñas, hosts, IPs ni el contenido del wallet.
+
+<div class="salto"></div>
+
+# 10. Conexión con Oracle Autonomous Database
+
+Esta sección describe paso a paso cómo se conectó **Node.js (TypeScript)** con **Oracle Autonomous Database** usando el driver oficial **node-oracledb**.
+
+### 10.1 Paso 1: instalar el driver
 
 ```bash
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash
-source ~/.nvm/nvm.sh
-nvm install node        # en el equipo se usó Node.js v26.13.1
-node -v
-npm -v
-```
-
-### 9.2 Paso 2: crear el proyecto backend e instalar las dependencias
-
-```bash
-mkdir backend && cd backend
-npm init -y
+cd backend
 npm install oracledb express cors dotenv zod
 npm install -D typescript tsx @types/node @types/express @types/cors @types/oracledb
 ```
 
-| Paquete | Para qué sirve |
-|---|---|
-| **oracledb** | Driver oficial de Oracle para Node.js: abre conexiones y ejecuta SQL |
-| express | Servidor HTTP de la API REST |
-| cors | Permite configurar qué orígenes pueden llamar a la API |
-| dotenv | Lee las variables del archivo `.env` |
-| zod | Valida los datos recibidos |
-| typescript, tsx | Compilar y ejecutar TypeScript |
-| @types/* | Tipos de TypeScript para las librerías |
-
-### 9.3 Paso 3: elegir el modo Thin del driver
+### 10.2 Paso 2: modo Thin
 
 node-oracledb tiene dos modos:
 
-- **Thin (predeterminado desde la versión 6):** escrito totalmente en JavaScript. Se conecta directamente al *listener* de Oracle por TCP y **no requiere instalar Oracle Instant Client**.
-- **Thick:** usa las librerías nativas de Oracle Client. Solo hace falta para funciones avanzadas.
+- **Thin** (predeterminado desde la versión 6): escrito en JavaScript, se conecta directamente a Oracle y **no requiere Oracle Instant Client**.
+- **Thick:** usa las bibliotecas nativas de Oracle Client.
 
-Se eligió el **modo Thin** porque basta con `npm install oracledb` y funciona igual en Linux, Windows y macOS. No se llama a `oracledb.initOracleClient()`, así que el driver queda en modo Thin. Se comprobó leyendo la propiedad `oracledb.thin`, que devolvió `true`.
+Se usa el modo **Thin**: basta con `npm install` y funciona igual en el equipo de desarrollo y en Render. Con mTLS, el modo Thin lee `tnsnames.ora` para resolver el alias y `ewallet.pem` para el certificado (sección 11). La propiedad `oracledb.thin` devuelve `true`.
 
-### 9.4 Paso 4: configurar las variables de entorno
+### 10.3 Paso 3: opciones de conexión según el entorno
 
-Se creó `backend/.env` (excluido de Git en `.gitignore`), con la plantilla `backend/.env.example`:
-
-```ini
-DB_USER=NEXUS_APP
-DB_PASSWORD=<contraseña_de_NEXUS_APP>
-DB_CONNECT_STRING=localhost:1521/XEPDB1
-PORT=4000
-CORS_ORIGIN=http://localhost:3000
-```
-
-La **cadena de conexión** `localhost:1521/XEPDB1` usa el formato *Easy Connect* de Oracle: `host:puerto/nombre_del_servicio`. `XEPDB1` es la base de datos *pluggable* donde vive el esquema `NEXUS_APP`.
-
-El archivo `src/config/env.ts` valida al iniciar que existan todas las variables. Si falta alguna, el servidor no arranca y lo indica:
+Una sola función arma las opciones de conexión para el pool del servidor y para los scripts de prueba (`src/config/db.ts`):
 
 ```ts
-dotenv.config({ quiet: true });
-
-const schema = z.object({
-  DB_USER: z.string().min(1),
-  DB_PASSWORD: z.string().min(1),
-  DB_CONNECT_STRING: z.string().min(1),
-  DB_WALLET_LOCATION: z.string().optional(),
-  DB_WALLET_PASSWORD: z.string().optional(),
-  PORT: z.coerce.number().int().positive().default(4000),
-  CORS_ORIGIN: z.string().default("http://localhost:3000"),
-});
-```
-
-### 9.5 Paso 5: primera conexión y primera consulta
-
-Antes de construir la API se creó una prueba mínima, `backend/scripts/test-connection.ts`, que abre **una** conexión, consulta la tabla `PRODUCTOS` y la cierra:
-
-```ts
-import oracledb from "oracledb";
-import dotenv from "dotenv";
-dotenv.config({ quiet: true });
-
-async function main() {
-  let conn: oracledb.Connection | undefined;
-  try {
-    // 1. Abrir la conexión con usuario, contraseña y cadena de conexión
-    conn = await oracledb.getConnection({
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      connectString: process.env.DB_CONNECT_STRING,
-    });
-    console.log("Conexion exitosa");
-    console.log("  Driver   : node-oracledb", oracledb.versionString,
-                oracledb.thin ? "(modo Thin)" : "(modo Thick)");
-    console.log("  Servidor : Oracle", conn.oracleServerVersionString);
-
-    // 2. Ejecutar un SELECT sobre la tabla
-    const r = await conn.execute(
-      "SELECT ID_PRODUCTO, NOMBRE, STOCK FROM PRODUCTOS ORDER BY ID_PRODUCTO FETCH FIRST 5 ROWS ONLY");
-    for (const [id, nombre, stock] of r.rows ?? [])
-      console.log(`  ${id}\t${nombre}\t(stock ${stock})`);
-  } catch (err) {
-    console.error("Error de conexion:", (err as Error).message);
-    process.exitCode = 1;
-  } finally {
-    // 3. Cerrar siempre la conexión
-    await conn?.close();
+export function connectionOptions(): oracledb.ConnectionAttributes {
+  const base = {
+    user: env.DB_USER,                  // NEXUS_APP
+    password: env.DB_PASSWORD,
+    connectString: env.DB_CONNECT_STRING, // local: localhost:1521/XEPDB1 · nube: nexusgames_tp
+  };
+  if (env.DB_ENV === "cloud" || env.DB_WALLET_LOCATION) {
+    return {
+      ...base,
+      configDir: env.DB_WALLET_LOCATION,      // donde está tnsnames.ora
+      walletLocation: env.DB_WALLET_LOCATION, // donde está ewallet.pem
+      walletPassword: env.DB_WALLET_PASSWORD,
+    };
   }
+  return base;
 }
-main();
 ```
 
-Se ejecuta con:
+- En **local**, `connectString` usa *Easy Connect* (`host:puerto/servicio`).
+- En la **nube**, `connectString` es un **alias TNS**. El alias `nexusgames_tp` apunta al servicio *TP* (transaccional) de la base y se resuelve con el `tnsnames.ora` del wallet.
 
-```bash
-npm run test:connection
+### 10.4 Paso 4: primera conexión a la nube
+
+`backend/scripts/test-cloud-connection.ts` (`npm run test:cloud`) es de solo lectura: comprueba que existan los archivos del wallet sin leer su contenido, abre una conexión, ejecuta `SELECT 1 FROM DUAL`, muestra la sesión y la cierra.
+
+**Resultado real** (`docs/evidencias/esquema-cloud.txt`, 2026-12-09):
+
+```
+Prueba de conexion a Oracle Autonomous Database
+  Driver  : node-oracledb 26.1.0 (modo Thin)
+  Alias   : nexusgames_tp
+Conexion exitosa (465 ms)
+  SELECT 1 FROM DUAL -> 1
+  Base de datos : GD59B14E4CC18FF_NEXUSGAMES
+  Usuario       : NEXUS_APP
+  Servidor      : Oracle 23.26.4.1.0
+Conexion cerrada
 ```
 
-**Resultado real obtenido** (anexo B, `prueba-conexion.txt`):
+La versión de servidor 23.26 corresponde a Oracle AI Database 26ai.
 
-```
-Conexion exitosa
-  Driver   : node-oracledb 26.1.0 (modo Thin)
-  Servidor : Oracle 21.3.0.0.0
-Primeros registros de PRODUCTOS:
-  1	Iron Horizon	(stock 42)
-  2	Iron Horizon	(stock 18)
-  3	Chronicles of Veyra	(stock 65)
-  4	Chronicles of Veyra	(stock 4)
-  5	Sector Zero: Breach	(stock 30)
-```
+### 10.5 Paso 5: pool de conexiones
 
-Con esto quedó comprobada la **conexión real con la tabla PRODUCTOS**: los datos impresos son los insertados por `03_seed_data.sql`.
-
-### 9.6 Paso 6: módulo de conexión con pool (`src/config/db.ts`)
-
-Una aplicación web atiende muchas peticiones, y abrir una conexión nueva en cada una es lento. Por eso la API usa un **pool de conexiones**: un conjunto de conexiones abiertas que se prestan y se devuelven.
+Abrir una conexión nueva para cada petición sería lento, sobre todo con TLS. La API crea un **pool** al iniciar y presta sus conexiones:
 
 ```ts
-import oracledb from "oracledb";
-import { env } from "./env";
-
-// Las filas se devuelven como objetos { COLUMNA: valor }
-oracledb.outFormat = oracledb.OUT_FORMAT_OBJECT;
-
-let pool: oracledb.Pool | undefined;
-
 export async function initPool(): Promise<void> {
   pool = await oracledb.createPool({
-    user: env.DB_USER,
-    password: env.DB_PASSWORD,
-    connectString: env.DB_CONNECT_STRING,
-    poolMin: 1,
-    poolMax: 5,
-    poolIncrement: 1,
+    ...connectionOptions(),
+    poolMin: 1, poolMax: 5, poolIncrement: 1,
+    queueTimeout: 15_000,   // sin conexión libre, falla a los 15 s (NJS-040)
   });
 }
 
-// Toma una conexión del pool, ejecuta la función y SIEMPRE la devuelve
-export async function withConnection<T>(
-  fn: (conn: oracledb.Connection) => Promise<T>,
-): Promise<T> {
-  if (!pool) throw new Error("El pool de Oracle no ha sido inicializado");
-  const conn = await pool.getConnection();
-  try {
-    return await fn(conn);
-  } finally {
-    await conn.close();   // devuelve la conexión al pool
-  }
+export async function withConnection<T>(fn: (c: oracledb.Connection) => Promise<T>) {
+  const conn = await pool!.getConnection();
+  try { return await fn(conn); }
+  finally { await conn.close(); }   // siempre se devuelve al pool
 }
 ```
 
-El servidor (`src/server.ts`) crea el pool **antes** de aceptar peticiones. Si Oracle no responde, se detiene con un mensaje claro:
+En modo Thin, `createPool` no abre conexiones de inmediato. Por eso, al arrancar, el servidor **verifica** la conexión en segundo plano y escribe `[oracle] Conexion verificada como NEXUS_APP` o el código de error, sin secretos.
 
-```ts
-await initPool();
-console.log(`[oracle] Pool creado (node-oracledb ..., modo Thin) -> ${env.DB_CONNECT_STRING}`);
-app.listen(env.PORT, ...);
-```
-
-Salida real al iniciar el backend:
-
-```
-[oracle] Pool creado (node-oracledb 26.1.0, modo Thin) -> localhost:1521/XEPDB1
-[api] NEXUS GAMES API escuchando en http://localhost:4000/api
-```
-
-### 9.7 Paso 7: endpoint de verificación `/api/health`
-
-Para comprobar la conexión en cualquier momento se creó un endpoint que ejecuta una consulta real:
+### 10.6 Paso 6: verificar en cualquier momento (`/api/health`)
 
 ```sql
 SELECT SYSTIMESTAMP AS AHORA, USER AS USUARIO,
@@ -608,19 +636,11 @@ SELECT SYSTIMESTAMP AS AHORA, USER AS USUARIO,
 FROM DUAL
 ```
 
-Respuesta real (`docs/evidencias/health.json`):
+La interfaz usa esta respuesta para el indicador «Oracle conectado» y la página **Arquitectura** (figura 14).
 
-```json
-{"status":"ok","database":"connected","driver":"node-oracledb",
- "driverVersion":"26.1.0","thinMode":true,
- "oracle":{"USUARIO":"NEXUS_APP","SERVICIO":"xepdb1","serverVersion":"21.3.0.0.0", ...}}
-```
+### 10.7 Paso 7: consultas parametrizadas (*bind variables*)
 
-La interfaz muestra estos datos en el indicador **"Oracle conectado"** de la barra lateral.
-
-### 9.8 Paso 8: consultas parametrizadas (*bind variables*)
-
-Todas las sentencias usan variables de enlace (`:id`, `:sku`, ...). Los valores viajan **separados** del texto SQL, así que un usuario no puede inyectar SQL:
+Los valores viajan **separados** del texto SQL, así que no es posible inyectar SQL:
 
 ```ts
 // CORRECTO (lo que usa el proyecto)
@@ -630,31 +650,133 @@ await conn.execute(`DELETE FROM PRODUCTOS WHERE ID_PRODUCTO = :id`, { id });
 await conn.execute(`DELETE FROM PRODUCTOS WHERE ID_PRODUCTO = ${id}`);
 ```
 
-### 9.9 Conexión a Oracle Cloud (Autonomous Database): procedimiento previsto
+### 10.8 Diagnóstico de la conexión
 
-> **Estado: NO PROBADO.** La cuenta de Oracle Cloud no estaba confirmada al momento de la entrega. Se documenta el procedimiento según la documentación oficial y el código ya lo soporta, pero no se ejecutó.
+El alias del wallet reintenta la conexión 20 veces (`retry_count=20`, `retry_delay=3`). Por eso cualquier falla de red o de TLS se ve solo como `NJS-040` después de más de 60 s. Para encontrar la causa real, `src/config/oracleDiagnostics.ts` comprueba **seis etapas** por separado, con tiempos máximos. Se ejecuta automáticamente si la verificación de arranque falla, con `DIAG_ORACLE=1` o con `npm run diag:oracle`:
 
-1. En la consola de OCI: *Oracle Database → Autonomous Database → Create*, opción **Always Free**.
-2. En la base creada: *Database connection → Download wallet*. Se descomprime en una carpeta **fuera del repositorio**.
-3. En el modo Thin se usan `tnsnames.ora` y `ewallet.pem` del wallet.
-4. Se crea el usuario con `00_create_user.sql` (conectado como `ADMIN`) y se ejecutan los scripts 01–03.
-5. Se cambian solo las variables de entorno:
+| Etapa | Qué comprueba |
+|---|---|
+| 1. Archivos | Existen `tnsnames.ora` y `ewallet.pem`, el alias está presente; huellas SHA-256 cortas |
+| 2. Wallet | La contraseña descifra la clave privada, sin usar la red |
+| 3. DNS | El host del alias se resuelve |
+| 4. TCP | El puerto acepta conexiones |
+| 5. TLS/mTLS | El *handshake* con el certificado del wallet se completa |
+| 6. Oracle | Se abre una sesión real como `NEXUS_APP`, sin reintentos |
 
-```ini
-DB_CONNECT_STRING=<nombre>_high          # alias de tnsnames.ora
-DB_WALLET_LOCATION=/ruta/al/wallet
-DB_WALLET_PASSWORD=<contraseña del wallet>
-```
+Este diagnóstico encontró un problema real en Render: la etapa 2 informó `ERR_OSSL_BAD_DECRYPT`, porque la contraseña del wallet estaba mal capturada en el panel. Se corrigió escribiéndola de nuevo, sin comillas (sección 12.2).
 
-`db.ts` ya pasa `configDir`, `walletLocation` y `walletPassword` al pool cuando existe `DB_WALLET_LOCATION`.
+### 10.9 Errores frecuentes
+
+| Error | Causa probable |
+|---|---|
+| `[config] Variables ... faltantes (DB_ENV=cloud)` | Falta `backend/.env.cloud` o alguna variable |
+| `NJS-516` / `NJS-517` | No se encuentra `tnsnames.ora` o el alias no está en él |
+| `ERR_OSSL_BAD_DECRYPT` en la etapa 2 | `DB_WALLET_PASSWORD` incorrecta |
+| `ORA-01017` | Usuario o contraseña de la base incorrectos |
+| `NJS-040` / `NJS-510` | Red bloqueada (ACL), base detenida, o cualquiera de las anteriores enmascarada por los reintentos: ejecutar el diagnóstico |
+| `NJS-503` | Oracle local no iniciado (`docker start nexus-oracle`) |
 
 <div class="salto"></div>
 
-## 10. Implementación del CRUD
+# 11. Oracle Wallet y autenticación mTLS
 
-Todo el SQL está en `backend/src/repositories/productRepository.ts`. Cada operación usa `autoCommit: true`: la sentencia se confirma (`COMMIT`) en la misma llamada, así que el cambio queda persistido en Oracle de inmediato. Cada operación es una sola sentencia, de modo que la transacción es atómica.
+### 11.1 Qué es
 
-### 10.1 SELECT: consultar
+Autonomous Database exige **TLS mutuo (mTLS)**: el cliente y el servidor se autentican con certificados. El **wallet** es un archivo ZIP que se descarga de la consola de OCI y contiene esos certificados y la configuración de red. Se protege con una contraseña elegida al descargarlo.
+
+| Archivo | ¿Lo usa el modo Thin? | Contenido |
+|---|---|---|
+| `tnsnames.ora` | **Sí** | Alias de conexión (`nexusgames_tp`, `_high`, `_low`...) con el host, el puerto y los reintentos |
+| `ewallet.pem` | **Sí** | Certificados y clave privada del cliente, cifrada con la contraseña del wallet |
+| `cwallet.sso`, `ewallet.p12`, `sqlnet.ora`, `keystore.jks`, etc. | No | Formatos para el modo Thick, Java y otras herramientas |
+
+### 11.2 Cómo se guardó
+
+```bash
+mkdir -p ~/.config/nexus-games/oracle-wallet
+unzip -o ~/Downloads/Wallet_NEXUSGAMES.zip -d ~/.config/nexus-games/oracle-wallet
+chmod 700 ~/.config/nexus-games ~/.config/nexus-games/oracle-wallet
+chmod 600 ~/.config/nexus-games/oracle-wallet/*
+```
+
+- El wallet vive **fuera del repositorio**, con permisos solo para su dueño, y `.gitignore` excluye además cualquier carpeta de wallet.
+- En **Render** se suben solo `tnsnames.ora` y `ewallet.pem` como *Secret Files*. Render los publica en `/etc/secrets/`, y `DB_WALLET_LOCATION=/etc/secrets`.
+- La contraseña del wallet solo existe en `backend/.env.cloud` (local) y en las variables de Render.
+
+### 11.3 Cómo funciona la conexión cifrada
+
+<pre class="mermaid">
+sequenceDiagram
+    participant D as node-oracledb (Thin)
+    participant O as Autonomous Database
+    D->>D: Lee tnsnames.ora y resuelve nexusgames_tp
+    D->>D: Descifra la clave de ewallet.pem con walletPassword
+    D->>O: TCPS: inicia TLS
+    O-->>D: Certificado del servidor
+    D->>D: Verifica el certificado y el nombre del servidor
+    D->>O: Certificado del cliente (mTLS)
+    O-->>D: Canal cifrado y autenticado
+    D->>O: Inicio de sesión de NEXUS_APP (usuario y contraseña)
+    O-->>D: Sesión lista
+</pre>
+
+El certificado prueba que el cliente tiene un wallet válido de esa base. El usuario y la contraseña identifican al usuario de base de datos. Se necesitan los dos.
+
+<div class="salto"></div>
+
+# 12. Despliegue: Vercel, Render y Oracle Cloud
+
+| Componente | Servicio | Plan | Estado |
+|---|---|---|---|
+| Base de datos | Oracle Cloud · Autonomous Database 26ai `NEXUSGAMES` | Always Free | **Verificado**: conexión, esquema, datos y CRUD (sección 14) |
+| Backend | Render · Web Service `nexus-games-api` | Free | **Desplegado.** Ver 12.2 |
+| Frontend | Vercel | Hobby | **[PENDIENTE]**: URL pública y verificación en producción |
+
+### 12.1 Oracle Cloud
+
+Pasos de las secciones 7.2 y 11. Puntos de operación:
+
+- La base debe estar en estado *Available*. Always Free la detiene tras 7 días sin actividad.
+- La conexión desde Render funciona con «acceso seguro desde cualquier lugar» y mTLS. Si se activa una lista de control de acceso (ACL), hay que agregar las IP de salida de Render.
+
+### 12.2 Render (backend)
+
+1. *New → Blueprint* con el repositorio. `render.yaml` crea el servicio: carpeta `backend`, Node 24, build `npm ci --include=dev && npm run build`, inicio `npm start` y *health check* `/api/healthz`. El archivo no contiene secretos.
+2. Variables secretas capturadas en el panel: `DB_PASSWORD`, `DB_WALLET_PASSWORD`, `API_KEY` y `CORS_ORIGIN`. Las no secretas ya vienen en el Blueprint (`DB_ENV=cloud`, `DB_USER=NEXUS_APP`, `DB_CONNECT_STRING=nexusgames_tp`, `DB_WALLET_LOCATION=/etc/secrets`).
+3. *Secret Files*: `tnsnames.ora` y `ewallet.pem`.
+4. Despliegue manual (*Manual Deploy*).
+
+**Verificación del 2026-12-09, 10:13 CST**, desde la terminal y sin clave:
+
+| Petición | Resultado |
+|---|---|
+| `GET https://nexus-games-api.onrender.com/api/healthz` | **200** `{"status":"ok"}` en 0.40 s |
+| `GET .../api/products` sin clave | **401** `{"error":"No autorizado"}` |
+| `GET .../api/health` sin clave | **401** `{"error":"No autorizado"}` |
+
+La conexión de Render con Oracle la confirmó el equipo en el registro del servicio («Conexion verificada como NEXUS_APP»), después de corregir la contraseña del wallet. Esa consulta no se repitió desde la terminal para este manual porque la clave de Render es distinta de la local, como debe ser.
+
+> El plan Free de Render apaga el servicio tras 15 minutos sin tráfico. La primera petición después tarda de 30 a 60 s, y la interfaz muestra un aviso de arranque en frío con el botón «Reintentar». Conviene abrir la aplicación un minuto antes de una presentación.
+
+### 12.3 Vercel (frontend)
+
+1. *Add New → Project* con el repositorio y **Root Directory** `frontend`. Vercel detecta Next.js.
+2. *Node.js Version* 24.x.
+3. Variables para Production y Preview: `BACKEND_URL` (la URL de Render, con `https://`), `API_KEY` (la misma que en Render), `APP_USER` y `APP_PASSWORD`.
+4. Desplegar y anotar la URL: **[PENDIENTE]**.
+5. En Render, cambiar `CORS_ORIGIN` por esa URL y volver a desplegar.
+
+**Comprobado antes de desplegar:** el build de producción compila las rutas `/`, `/productos` y `/arquitectura` más el proxy, y **falla a propósito** si falta `BACKEND_URL` («BACKEND_URL no esta configurada...»).
+
+**[PENDIENTE] Verificación en producción:** abrir la URL de Vercel, iniciar sesión, comprobar «Oracle conectado» y los 18 productos, y hacer un CRUD con un SKU identificable (`NX-TEST-PROD-1`).
+
+<div class="salto"></div>
+
+# 13. Operaciones CRUD
+
+Todo el SQL está en `backend/src/repositories/productRepository.ts`. Cada operación usa `autoCommit: true`: la sentencia se confirma en la misma llamada, así que el cambio queda guardado en Oracle de inmediato.
+
+### 13.1 SELECT: consultar
 
 ```ts
 const SELECT_PRODUCTS = `
@@ -666,12 +788,14 @@ const SELECT_PRODUCTS = `
   JOIN   CATEGORIAS  C  ON C.ID_CATEGORIA   = P.ID_CATEGORIA
   JOIN   PLATAFORMAS PL ON PL.ID_PLATAFORMA = P.ID_PLATAFORMA`;
 
-// Búsqueda por nombre o SKU sin distinguir mayúsculas
+-- Búsqueda por nombre o SKU sin distinguir mayúsculas
 WHERE UPPER(P.NOMBRE) LIKE '%' || UPPER(:term) || '%'
    OR UPPER(P.SKU)    LIKE '%' || UPPER(:term) || '%'
 ```
 
-### 10.2 INSERT: registrar
+En la interfaz: **Catálogo** (figuras 2 y 3) y la búsqueda (figura 4). La búsqueda se ejecuta en Oracle; los filtros por plataforma y categoría se aplican sobre el resultado.
+
+### 13.2 INSERT: registrar
 
 ```ts
 const result = await conn.execute(
@@ -686,9 +810,9 @@ const result = await conn.execute(
 const nuevoId = result.outBinds.id[0];
 ```
 
-El trigger `TRG_PRODUCTOS_ID` asigna el ID desde la secuencia, y la cláusula `RETURNING ... INTO` lo devuelve a Node.js en la misma operación.
+En la interfaz: **Nuevo producto** → completar el formulario → **Registrar producto** (figuras 7 y 8). El trigger asigna el ID y el mensaje de éxito lo muestra.
 
-### 10.3 UPDATE: modificar
+### 13.3 UPDATE: modificar
 
 ```ts
 const result = await conn.execute(
@@ -703,7 +827,9 @@ const result = await conn.execute(
 if (result.rowsAffected === 0) /* -> HTTP 404 */;
 ```
 
-### 10.4 DELETE: eliminar
+En la interfaz: icono de lápiz → **Guardar cambios** (figuras 10 y 11).
+
+### 13.4 DELETE: eliminar
 
 ```ts
 const result = await conn.execute(
@@ -714,220 +840,254 @@ const result = await conn.execute(
 if (result.rowsAffected === 0) /* -> HTTP 404 */;
 ```
 
-En la interfaz, el borrado pide confirmación en un cuadro de diálogo que muestra la sentencia que se ejecutará.
+En la interfaz: icono de papelera → el cuadro de confirmación muestra la sentencia que se ejecutará → **Eliminar** (figuras 12 y 13).
 
-### 10.5 Validación y manejo de errores
+### 13.5 Validación y errores
 
-La validación ocurre en tres niveles:
+La validación ocurre en tres niveles: el **frontend** muestra mensajes inmediatos, el **backend** vuelve a validar con Zod porque nunca confía en el cliente, y las **restricciones de Oracle** son la última defensa. Los errores de Oracle se traducen así:
 
-1. **Frontend:** mensajes inmediatos bajo cada campo.
-2. **Backend (Zod):** vuelve a validar, porque nunca se confía en el cliente.
-3. **Oracle:** las restricciones `CHECK`, `UNIQUE`, `FK` y `NOT NULL` son la última defensa.
-
-Los errores de Oracle se traducen a mensajes comprensibles (`middleware/errorHandler.ts`):
-
-| Código Oracle | Causa | Respuesta HTTP | Mensaje |
+| Código | Causa | HTTP | Mensaje |
 |---|---|---|---|
-| ORA-00001 | SKU duplicado (UNIQUE) | 409 | "Ya existe un registro con ese valor único" |
-| ORA-02290 | Viola un CHECK | 400 | "Un valor no cumple una restricción CHECK" |
-| ORA-02291 | Categoría o plataforma inexistente (FK) | 400 | "La categoría o plataforma seleccionada no existe" |
-| ORA-02292 | Registro referenciado | 409 | "No se puede eliminar: está referenciado" |
-| ORA-01400 | Falta un campo obligatorio | 400 | "Falta un campo obligatorio" |
+| ORA-00001 | SKU duplicado (UNIQUE) | 409 | «Ya existe un registro con ese valor único» |
+| ORA-02290 | Viola un CHECK | 400 | «Un valor no cumple una restricción CHECK» |
+| ORA-02291 | Categoría o plataforma inexistente (FK) | 400 | «La categoría o plataforma seleccionada no existe» |
+| ORA-02292 | Registro referenciado | 409 | «No se puede eliminar: está referenciado» |
+| ORA-01400 | Falta un campo obligatorio | 400 | «Falta un campo obligatorio» |
+| NJS-040, NJS-503, ORA-12170... | Oracle no disponible | 503 | «Base de datos no disponible. Intenta de nuevo en unos segundos.» |
 
 <div class="salto"></div>
 
-## 11. Ejecución del sistema
+# 14. Pruebas realizadas
 
-Se necesitan **tres procesos**: Oracle, el backend y el frontend.
+Todas las pruebas se ejecutaron contra Oracle real con Node 24. Su salida completa está en `docs/evidencias/`.
 
-```bash
-# 1) Oracle (si el contenedor ya existe solo se inicia)
-docker start nexus-oracle
-docker logs nexus-oracle | tail -1     # DATABASE IS READY TO USE!
+> **Política de escrituras.** En **Oracle Cloud** las pruebas de escritura usan un registro identificable (`NX-TEST-hhmmss`) que se borra al terminar, incluso si la prueba se interrumpe. Las pruebas de la interfaz con escrituras se hicieron sobre **Oracle XE local**; en la nube, la prueba de la interfaz se hizo **en modo de solo lectura** y se comprobó que los datos no cambiaron.
 
-# 2) Backend (terminal 1)
-cd backend
-cp .env.example .env                   # solo la primera vez; completar valores
-npm install                            # solo la primera vez
-npm run test:connection                # prueba rápida de conexión
-npm run dev                            # API en http://localhost:4000/api
+| # | Prueba | Base | Resultado | Evidencia |
+|---|---|---|---|---|
+| 1 | Conexión mTLS como `NEXUS_APP` (`npm run test:cloud`) | Cloud | **OK** · 465 ms | `esquema-cloud.txt` |
+| 2 | Esquema: 17/17 objetos, 23/23 restricciones, privilegios mínimos | Cloud | **OK** | `esquema-cloud.txt` |
+| 3 | CRUD por API verificado con consultas directas (`test-crud.sh`) | Cloud | **13/13 OK** · 0 registros de prueba restantes | `prueba-crud-cloud.txt` |
+| 4 | Interfaz en solo lectura (`ui-e2e.js`, `READONLY=1`) | Cloud | **9/9 OK** · datos sin cambios | `prueba-ui-e2e-cloud.txt` |
+| 5 | Interfaz con escrituras: alta, error de duplicado, edición y baja | XE local | **12/12 OK** | `prueba-ui-e2e-local-v2.txt` |
+| 6 | CRUD por API verificado en SQL\*Plus | XE local | **10/10 OK** | `prueba-crud-local-v2.txt` |
+| 7 | Seguridad: Basic Auth, `x-api-key`, límites de peticiones (`SKIP_WRITES=1`) | Cloud | **26/26 OK** | `prueba-seguridad-v2.txt` |
+| 8 | Despliegue: healthz 200 y rutas protegidas 401 en Render | Render | **OK** | sección 12.2 |
+| 9 | Compilación: `tsc --noEmit` en ambos proyectos y `next build` | | **OK** | sección 12.3 |
+| 10 | Estados de error de la interfaz (API caída, Oracle caído) | | **OK** | sección 8.2 |
 
-# 3) Frontend (terminal 2)
-cd frontend
-npm install                            # solo la primera vez
-npm run dev                            # interfaz en http://localhost:3000
-```
+### 14.1 CRUD por API en la nube (`DB_ENV=cloud bash scripts/test-crud.sh`)
 
-Después se abre `http://localhost:3000` en el navegador.
-
-**Recorrido de demostración sugerido:**
-
-1. Dashboard: el indicador "Oracle conectado" y los KPIs.
-2. Productos → **Nuevo producto** → registrar (INSERT).
-3. En SQL\*Plus: `SELECT * FROM PRODUCTOS WHERE SKU = '...';` muestra el registro nuevo.
-4. Editar el producto (UPDATE) y repetir el SELECT.
-5. Eliminar el producto (DELETE), confirmar y repetir el SELECT: devuelve 0 filas.
-
-## 12. Pruebas realizadas
-
-Todas las pruebas se ejecutaron sobre Oracle real y sus salidas completas están en `docs/evidencias/`.
-
-### 12.1 Prueba de conexión
-`npm run test:connection` → **OK** (sección 9.5).
-
-### 12.2 Prueba del CRUD por API verificada en Oracle (`scripts/test-crud.sh`)
-
-El script ejecuta cada operación por la API y luego **consulta Oracle directamente con SQL\*Plus**, sin pasar por la aplicación, para confirmar el cambio:
-
-| # | Prueba | Resultado |
-|---|---|---|
-| 0 | `GET /api/health` responde "connected" | OK |
-| 1 | El número de productos de la API es igual a `SELECT COUNT(*) FROM PRODUCTOS` | OK (10 = 10) |
-| 2 | INSERT por API → la fila existe en Oracle | OK |
-| 3 | UPDATE por API → Oracle devuelve los valores nuevos | OK |
-| 4a | Datos inválidos → HTTP 400 | OK |
-| 4b | SKU duplicado → HTTP 409 (ORA-00001) | OK |
-| 4c | Categoría inexistente → HTTP 400 (ORA-02291) | OK |
-| 5 | DELETE por API → la fila ya no existe en Oracle; GET devuelve 404 | OK |
-
-### 12.3 Prueba de la interfaz (`scripts/ui-e2e.js`, Playwright)
-
-Un navegador Chromium automatizado usó la interfaz como un usuario y, después de cada paso, consultó Oracle:
+El script ejecuta cada operación por la API y después **consulta Oracle directamente**, sin pasar por la aplicación, con `backend/scripts/db-query.ts`, que solo admite `SELECT` y se conecta como `NEXUS_APP`. Antes de escribir, exige que la API informe `"environment":"cloud"` y el usuario `NEXUS_APP`.
 
 ```
-[OK] Dashboard cargado con datos de Oracle
-[OK] SELECT: listado mostrado
-[OK] Validacion de formulario visible
-[OK] INSERT por UI. Oracle: 18 | NX-PS5-0099 | Neon Frontier | 1599.9 | 15
-[OK] Error ORA-00001 traducido y mostrado en UI
-[OK] UPDATE por UI. Oracle: Neon Frontier: Deluxe Edition | 1899 | 40
-[OK] Busqueda filtrada en Oracle
-[OK] DELETE por UI. Filas en Oracle con ese SKU: 0
-[OK] Vista movil
+== 1. SELECT
+  API devuelve 18 productos; Oracle tiene 18
+== 2. INSERT (NX-TEST-073423)
+  Oracle: 28 | NX-TEST-073423 | Prueba CRUD | 499.5
+== 3. UPDATE (id=28)
+  Oracle: Prueba CRUD Editada|650|20
+== 4. Validaciones y restricciones
+  [OK] SKU duplicado rechazado por UNIQUE de Oracle (HTTP 409, ORA-00001)
+  [OK] Categoria inexistente rechazada por FK de Oracle (HTTP 400, ORA-02291)
+== 5. DELETE (id=28)
+  [OK] La fila ya no existe en Oracle
+== 6. Estado final
+  Registros de prueba restantes (SKU NX-TEST-%): 0
+TODAS LAS PRUEBAS PASARON (cloud)
+```
+
+### 14.2 Interfaz contra Oracle Cloud, solo lectura
+
+```
+Estado inicial (filas|sum stock|sum precio|max id): 18|329|19752|21
+[OK] SELECT: catalogo con 18 productos = SELECT COUNT(*) en Oracle (18)
+[OK] Busqueda "Halo": 1 resultado(s) = Oracle (1)
+[OK] Filtro "Nintendo Switch 2": 4 producto(s) = Oracle (4)
+[OK] Formularios de edicion y borrado mostrados y cancelados; Oracle sigue con 18 productos
+[OK] Arquitectura: API y Oracle verificados; sesion NEXUS_APP
+Estado final   (filas|sum stock|sum precio|max id): 18|329|19752|21
+RESULTADO: datos de Oracle Cloud sin cambios
+```
+
+### 14.3 Interfaz con escrituras, Oracle XE local
+
+```
+[OK] INSERT por la interfaz. Oracle: 17 | NX-TEST-UI-101004 | Prueba de interfaz NEXUS | 1599.9 | 15
+[OK] Error ORA-00001 (SKU duplicado) traducido y mostrado
+[OK] UPDATE por la interfaz. Oracle: Prueba de interfaz NEXUS Deluxe | 1899 | 40
+[OK] DELETE por la interfaz. Filas en Oracle con ese SKU: 0
 UI E2E: TODAS LAS PRUEBAS PASARON
 ```
 
-> El ID 18 (en lugar de 11) es normal: las pruebas de SKU duplicado consumen valores de la secuencia aunque el INSERT falle. Las secuencias de Oracle no garantizan números consecutivos.
+Después de la prueba, XE quedó igual que antes (10 productos, 0 registros `NX-TEST`).
 
-### 12.4 Reproducibilidad del esquema
-Se ejecutó `reset_schema.sql` seguido de los scripts 01–03 y el esquema se recreó sin errores.
+### 14.4 Pendientes
 
-## 13. Solución de problemas
-
-| Síntoma | Causa probable | Solución |
-|---|---|---|
-| `NJS-503: connection to host localhost port 1521 could not be established` | Oracle no está iniciado o sigue arrancando | `docker start nexus-oracle` y esperar "DATABASE IS READY TO USE!" |
-| `ORA-01017: invalid username/password` | Credenciales incorrectas en `.env` | Revisar `DB_USER` y `DB_PASSWORD` |
-| `ORA-12514: listener does not currently know of service` | Nombre de servicio incorrecto | Usar `XEPDB1` (pluggable), no `XE` |
-| `[config] Variables de entorno invalidas o faltantes` | No existe `backend/.env` | `cp .env.example .env` y completar |
-| SQL\*Plus pide `Enter value for ...` | El texto contiene `&` | `SET DEFINE OFF` antes del script (ya incluido en `03_seed_data.sql`) |
-| La interfaz muestra "Sin conexión" | El backend no está corriendo | Iniciar `npm run dev` en `backend/` |
-| `ORA-00955: name is already used` | Las tablas ya existen | Ejecutar `reset_schema.sql` antes de 01–03 |
-
-**Problemas reales encontrados durante el desarrollo:**
-
-1. **Sustitución de `&` en SQL\*Plus:** al cargar el producto "Moss & Lantern", SQL\*Plus interpretó `& Lantern` como una variable y pidió un valor. Se corrigió el registro y se agregó `SET DEFINE OFF` al script.
-2. **Comparación numérica en el script de pruebas:** SQL\*Plus alinea los números con tabuladores ("\t10"), y la comparación con "10" fallaba. Se eliminaron los espacios antes de comparar.
-3. **Accesibilidad del formulario:** las etiquetas envolvían a los `<select>` y su nombre accesible incluía todas las opciones. Se cambió a `<label htmlFor>` + `id`.
+- **[PENDIENTE]** Verificación en producción a través de Vercel (sección 12.3).
+- **[PENDIENTE]** Repetir la prueba de la interfaz con escrituras contra Oracle Cloud. Requiere autorización, porque escribe en la base de producción (aunque borre su registro de prueba).
 
 <div class="salto"></div>
 
-# CONCLUSIONES
+# 15. Evidencias
 
-Se desarrolló NEXUS GAMES, un sistema web conectado a **Oracle Database 21c Express Edition** que cumple los requisitos del proyecto, todos verificados con pruebas reales:
+### 15.1 Capturas de la interfaz
 
-- **Esquema correcto:** tres tablas normalizadas en tercera forma normal, con claves primarias generadas por secuencias y triggers, claves foráneas, y restricciones `UNIQUE`, `CHECK` y `NOT NULL`. Las consultas al diccionario de datos (`USER_CONSTRAINTS`) confirman las 23 restricciones definidas.
-- **Conexión con una tabla:** Node.js se conectó a Oracle mediante el driver oficial node-oracledb en modo Thin, sin instalar Oracle Instant Client, y consultó la tabla `PRODUCTOS`.
-- **Insertar, modificar y borrar:** las tres operaciones se ejecutaron desde la API y desde la interfaz, y se comprobaron consultando Oracle directamente con SQL\*Plus.
+Las figuras 1–6, 14 y 15 se tomaron con la aplicación conectada a **Oracle Cloud** (18 videojuegos reales). Las figuras 7–13 muestran las operaciones de escritura y se tomaron con la aplicación conectada a **Oracle XE local**, por la política de la sección 14. El indicador de la cabecera de cada captura muestra a qué base estaba conectada.
 
-Conocimientos aplicados:
+**Figura 1.** Inicio: indicadores calculados por Oracle Cloud, existencias por plataforma y productos por reabastecer.
+![Inicio](../screenshots/v2/01-inicio.png)
 
-1. El modelado relacional y la normalización evitan redundancia e inconsistencias. Las restricciones en la base de datos protegen los datos aunque la aplicación falle.
-2. Conectar un lenguaje con Oracle requiere tres elementos: el driver, una cadena de conexión (`host:puerto/servicio`) y un usuario con privilegios. Separar las credenciales en variables de entorno permite cambiar de servidor (local o nube) sin modificar el código.
-3. Las *bind variables* son indispensables: previenen la inyección SQL y permiten que Oracle reutilice los planes de ejecución.
-4. Un pool de conexiones y el cierre de conexiones en bloques `finally` evitan agotar los recursos del servidor.
-5. Los objetos propios de Oracle (secuencias, triggers PL/SQL, `RETURNING INTO`, diccionario de datos) dan herramientas que van más allá del SQL estándar.
+**Figura 2.** SELECT: catálogo con los 18 productos de la tabla `PRODUCTOS` en Oracle Cloud.
+![Catálogo](../screenshots/v2/02-catalogo.png)
 
-**Limitaciones y trabajo futuro:** la migración a Oracle Autonomous Database en Oracle Cloud quedó pendiente porque la cuenta no estaba confirmada. El código ya acepta la configuración del wallet, pero esa ruta no fue probada. Quedan como mejoras: módulos de proveedores, almacenes y movimientos de inventario con procedimientos PL/SQL transaccionales, autenticación y despliegue público.
+**Figura 3.** Vista de tabla con ID, SKU, categoría, plataforma, precio, existencias y fecha de registro.
+![Vista de tabla](../screenshots/v2/03-catalogo-tabla.png)
 
-<div class="salto"></div>
+**Figura 4.** Búsqueda por nombre, ejecutada en Oracle con `LIKE`.
+![Búsqueda](../screenshots/v2/04-busqueda.png)
 
-# BIBLIOGRAFÍA
+**Figura 5.** Filtro por plataforma.
+![Filtro por plataforma](../screenshots/v2/05-filtro-plataforma.png)
 
-1. Oracle Corporation. *node-oracledb Documentation*. https://node-oracledb.readthedocs.io/
-2. Oracle Corporation. *node-oracledb: Connecting to Oracle Database*. https://node-oracledb.readthedocs.io/en/latest/user_guide/connection_handling.html
-3. Oracle Corporation. *Oracle Database Express Edition (XE) 21c Documentation*. https://docs.oracle.com/en/database/oracle/oracle-database/21/xeinl/
-4. Oracle Corporation. *Oracle Database SQL Language Reference, 21c*. https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/
-5. Oracle Corporation. *SQL\*Plus User's Guide and Reference, 21c*. https://docs.oracle.com/en/database/oracle/oracle-database/21/sqpug/
-6. Oracle Corporation. *Oracle Cloud Infrastructure: Always Free Resources*. https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
-7. Venzl, G. *gvenzl/oracle-xe: Oracle Database XE container images*. Docker Hub. https://hub.docker.com/r/gvenzl/oracle-xe
-8. OpenJS Foundation. *Express 5.x API Reference*. https://expressjs.com/
-9. Vercel Inc. *Next.js Documentation*. https://nextjs.org/docs
-10. Node.js Project. *Node.js Documentation*. https://nodejs.org/docs/latest/api/
-11. Microsoft. *TypeScript Documentation*. https://www.typescriptlang.org/docs/
-12. Zod. *Zod Documentation*. https://zod.dev/
-13. Tailwind Labs. *Tailwind CSS Documentation*. https://tailwindcss.com/docs
-14. Elmasri, R. y Navathe, S. B. (2016). *Fundamentals of Database Systems* (7.ª ed.). Pearson.
-15. OWASP Foundation. *SQL Injection Prevention Cheat Sheet*. https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+**Figura 6.** Validación de campos en el formulario.
+![Validación](../screenshots/v2/06-validacion-formulario.png)
 
-<div class="salto"></div>
+**Figura 7.** INSERT: formulario de registro con vista previa de la portada (Oracle XE local).
+![Formulario de registro](../screenshots/v2/xe-local/07-insert-formulario.png)
 
-# ANEXOS
+**Figura 8.** INSERT: producto registrado; el ID lo asignó la secuencia (Oracle XE local).
+![Registro exitoso](../screenshots/v2/xe-local/08-insert-exito.png)
 
-## Anexo A: Evidencias por requisito de la rúbrica
+**Figura 9.** Error ORA-00001 (SKU duplicado) traducido y mostrado (Oracle XE local).
+![SKU duplicado](../screenshots/v2/xe-local/09-error-sku-duplicado.png)
+
+**Figura 10.** UPDATE: edición del registro (Oracle XE local).
+![Edición](../screenshots/v2/xe-local/10-update-formulario.png)
+
+**Figura 11.** UPDATE: registro modificado (Oracle XE local).
+![Edición exitosa](../screenshots/v2/xe-local/11-update-exito.png)
+
+**Figura 12.** DELETE: confirmación con la sentencia que se ejecutará (Oracle XE local).
+![Confirmación de borrado](../screenshots/v2/xe-local/12-delete-confirmacion.png)
+
+**Figura 13.** DELETE: registro eliminado (Oracle XE local).
+![Borrado exitoso](../screenshots/v2/xe-local/13-delete-exito.png)
+
+**Figura 14.** Arquitectura: estado verificado en vivo contra Oracle Cloud (sesión `NEXUS_APP`, modo Thin) y recorrido de una operación.
+![Arquitectura](../screenshots/v2/14-arquitectura.png)
+
+**Figura 15.** Vista en un teléfono (390 px), conectada a Oracle Cloud.
+![Móvil](../screenshots/v2/15-responsive-movil.png)
+
+### 15.2 Evidencias por requisito de la rúbrica
 
 | Requisito | Peso | Evidencia |
 |---|---:|---|
-| Esquema correcto | 25% | Scripts `database/01–03`; salida de `04_validation_queries.sql` (anexo B); figuras A1–A2 |
-| Conexión con una tabla | 50% | `prueba-conexion.txt`; `health.json`; figura A2 (listado de PRODUCTOS) |
-| Insertar | 8.3% | Figuras A4–A5; `prueba-crud-api.txt` §2; `prueba-ui-e2e.txt` |
-| Modificar | 8.3% | Figuras A6–A7; `prueba-crud-api.txt` §3 |
-| Borrar | 8.3% | Figuras A9–A10; `prueba-crud-api.txt` §5 |
+| Esquema correcto | 25% | Scripts `database/01–03`; `esquema-cloud.txt` (17/17 objetos, 23 restricciones); `verificacion-esquema.txt`; secciones 4–6 |
+| Conexión con una tabla | 50% | `esquema-cloud.txt` (`test:cloud`); `prueba-crud-cloud.txt` §1; `prueba-ui-e2e-cloud.txt`; figuras 2 y 14; sección 10 |
+| Insertar | 8.3% | `prueba-crud-cloud.txt` §2; `prueba-ui-e2e-local-v2.txt`; figuras 7–8 |
+| Modificar | 8.3% | `prueba-crud-cloud.txt` §3; figuras 10–11 |
+| Borrar | 8.3% | `prueba-crud-cloud.txt` §5; figuras 12–13 |
 
-Todas las capturas son reales y se tomaron automáticamente con Playwright durante la prueba de la sección 12.3.
+<div class="salto"></div>
 
-**Figura A1.** Dashboard con indicadores calculados por Oracle y el estado de conexión.
-![Dashboard](../screenshots/01-dashboard.png)
+# 16. Reglas de negocio
 
-**Figura A2.** SELECT: listado de la tabla PRODUCTOS.
-![Listado](../screenshots/02-select-listado.png)
+| Regla | Dónde se aplica |
+|---|---|
+| Cada producto es un **SKU**: un videojuego en una plataforma. El mismo juego en PS5 y en PC son dos productos con precio y existencias propios | Modelo de datos |
+| El SKU es **único**, de 4 a 20 caracteres, solo mayúsculas, dígitos y guiones (`^[A-Z0-9-]{4,20}$`) | Formulario, Zod, `UQ_PRODUCTOS_SKU` y `CK_PRODUCTOS_SKU_FORMATO` |
+| El nombre del producto tiene de 2 a 120 caracteres | Formulario, Zod y `VARCHAR2(120) NOT NULL` |
+| El precio, las existencias y el stock mínimo **no pueden ser negativos**; las existencias son enteras | Formulario, Zod y restricciones CHECK |
+| El stock mínimo vale 5 si no se indica | Zod y `DEFAULT 5` |
+| Todo producto pertenece a una categoría y a una plataforma existentes | Listas del formulario y claves foráneas |
+| No se puede borrar una categoría o plataforma que tenga productos | Claves foráneas sin `ON DELETE CASCADE` (`ORA-02292`) |
+| Un producto está **por reabastecer** cuando `STOCK <= STOCK_MINIMO`, y **agotado** cuando `STOCK = 0` | Consulta de `/api/stats`; etiquetas de la interfaz |
+| El **valor del inventario** es `SUM(STOCK * PRECIO)` | Consulta de `/api/stats` |
+| La fecha de registro la asigna Oracle (`DEFAULT SYSDATE`) | Esquema |
+| Eliminar un producto siempre pide confirmación | Interfaz |
+| Los precios del catálogo son **demostrativos** en pesos mexicanos; el stock es ficticio | `docs/CATALOGO.md` |
 
-**Figura A3.** Validación de campos en el formulario.
-![Validación](../screenshots/03-validacion-formulario.png)
+<div class="salto"></div>
 
-**Figura A4.** INSERT: formulario de registro.
-![Formulario de registro](../screenshots/04-insert-formulario.png)
+# 17. Conclusiones
 
-**Figura A5.** INSERT: confirmación y nuevo registro (ID asignado por la secuencia).
-![Insert exitoso](../screenshots/05-insert-exito.png)
+Se desarrolló NEXUS GAMES, un sistema web conectado a **Oracle Autonomous Database 26ai en Oracle Cloud** que cumple los requisitos del proyecto, verificados con pruebas reales:
 
-**Figura A6.** Error ORA-00001 (SKU duplicado) traducido y mostrado al usuario.
-![Error duplicado](../screenshots/06-error-sku-duplicado.png)
+- **Esquema correcto:** tres tablas en tercera forma normal, con claves primarias generadas por secuencias y triggers, claves foráneas y 23 restricciones, creadas en la nube con un usuario de privilegios mínimos.
+- **Conexión con una tabla:** Node.js se conecta a Oracle Cloud con el driver oficial node-oracledb en modo Thin, por un canal cifrado con mTLS, y consulta la tabla `PRODUCTOS`.
+- **Insertar, modificar y borrar:** las tres operaciones se ejecutaron desde la API contra Oracle Cloud y desde la interfaz contra Oracle XE, y se comprobaron consultando Oracle directamente.
+- **Despliegue:** la API funciona en Render con el wallet como *Secret Files* y rutas protegidas. El frontend está listo para Vercel; su verificación en producción queda pendiente.
 
-**Figura A7.** UPDATE: edición del registro.
-![Formulario de edición](../screenshots/07-update-formulario.png)
+Conocimientos aplicados:
 
-**Figura A8.** UPDATE: registro modificado.
-![Update exitoso](../screenshots/08-update-exito.png)
+1. El modelado relacional y la normalización evitan redundancias e inconsistencias. Las restricciones en la base protegen los datos aunque la aplicación falle.
+2. Conectarse a Oracle requiere el driver, una cadena de conexión y un usuario con privilegios. En la nube se suma el wallet: el certificado autentica al cliente y la contraseña, al usuario.
+3. Separar la configuración en variables de entorno permitió usar el mismo código con Oracle XE local y con Oracle Cloud.
+4. Las *bind variables* evitan la inyección SQL y permiten que Oracle reutilice los planes de ejecución.
+5. Un pool de conexiones, el cierre en bloques `finally` y los tiempos máximos evitan agotar recursos y bloqueos largos.
+6. Diagnosticar por etapas (archivos, wallet, DNS, TCP, TLS y Oracle) convierte un error genérico como `NJS-040` en una causa concreta.
 
-**Figura A9.** Búsqueda por nombre (filtro ejecutado en Oracle).
-![Búsqueda](../screenshots/09-busqueda.png)
+**Trabajo futuro:** verificación del frontend en Vercel; módulos de proveedores, almacenes y movimientos de inventario con procedimientos PL/SQL transaccionales; inicio de sesión con varios usuarios; e imágenes reales de portada (requiere agregar una columna al esquema).
 
-**Figura A10.** DELETE: confirmación con la sentencia que se ejecutará.
-![Confirmación de borrado](../screenshots/10-delete-confirmacion.png)
+<div class="salto"></div>
 
-**Figura A11.** DELETE: registro eliminado.
-![Delete exitoso](../screenshots/11-delete-exito.png)
+# 18. Bibliografía
 
-**Figura A12.** Vista responsive en un teléfono (390 px).
-![Móvil](../screenshots/12-responsive-movil.png)
+1. Oracle Corporation. *node-oracledb Documentation*. https://node-oracledb.readthedocs.io/
+2. Oracle Corporation. *node-oracledb: Connecting to Oracle Cloud Autonomous Databases*. https://node-oracledb.readthedocs.io/en/latest/user_guide/connection_handling.html
+3. Oracle Corporation. *Using Oracle Autonomous Database Serverless: Connect with Client Applications*. https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/connect-preparing.html
+4. Oracle Corporation. *Download Client Credentials (Wallets)*. https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/connect-download-wallet.html
+5. Oracle Corporation. *Oracle Cloud Infrastructure: Always Free Resources*. https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
+6. Oracle Corporation. *Oracle Database SQL Language Reference*. https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/
+7. Oracle Corporation. *Oracle Database Express Edition (XE) 21c Documentation*. https://docs.oracle.com/en/database/oracle/oracle-database/21/xeinl/
+8. Oracle Corporation. *SQL\*Plus User's Guide and Reference*. https://docs.oracle.com/en/database/oracle/oracle-database/21/sqpug/
+9. Venzl, G. *gvenzl/oracle-xe: Oracle Database XE container images*. Docker Hub. https://hub.docker.com/r/gvenzl/oracle-xe
+10. Render. *Render Blueprints (render.yaml)* y *Secret Files*. https://render.com/docs/blueprint-spec · https://render.com/docs/configure-environment-variables
+11. Vercel Inc. *Next.js Documentation*. https://nextjs.org/docs
+12. Vercel Inc. *Vercel: Environment Variables*. https://vercel.com/docs/environment-variables
+13. OpenJS Foundation. *Express 5.x API Reference*. https://expressjs.com/
+14. Node.js Project. *Node.js Documentation*. https://nodejs.org/docs/latest/api/
+15. Microsoft. *TypeScript Documentation*. https://www.typescriptlang.org/docs/
+16. Zod. *Zod Documentation*. https://zod.dev/
+17. Tailwind Labs. *Tailwind CSS Documentation*. https://tailwindcss.com/docs
+18. Microsoft. *Playwright Documentation*. https://playwright.dev/docs/intro
+19. Elmasri, R. y Navathe, S. B. (2016). *Fundamentals of Database Systems* (7.ª ed.). Pearson.
+20. OWASP Foundation. *SQL Injection Prevention Cheat Sheet*. https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 
-## Anexo B: Archivos de evidencia
+<div class="salto"></div>
+
+# Anexos
+
+## Anexo A: Archivos de evidencia
 
 | Archivo | Contenido |
 |---|---|
-| `docs/evidencias/prueba-conexion.txt` | Salida de `npm run test:connection` |
-| `docs/evidencias/health.json` | Respuesta de `GET /api/health` |
-| `docs/evidencias/prueba-crud-api.txt` | Salida de `scripts/test-crud.sh` |
-| `docs/evidencias/prueba-ui-e2e.txt` | Salida de la prueba de interfaz |
-| `docs/evidencias/verificacion-esquema.txt` | Salida de `04_validation_queries.sql` en SQL\*Plus |
+| `docs/evidencias/prueba-conexion-cloud.txt` | Primera conexión a Oracle Cloud (como ADMIN, antes de crear `NEXUS_APP`) |
+| `docs/evidencias/esquema-cloud.txt` | Estado del esquema en la nube y conexión como `NEXUS_APP` |
+| `docs/evidencias/carga-datos-cloud.txt` | Carga inicial en la nube y prueba de idempotencia |
+| `docs/evidencias/catalogo-real-cloud.txt` | Paso al catálogo de 18 videojuegos reales |
+| `docs/evidencias/prueba-crud-cloud.txt` | CRUD por API en la nube (13/13) |
+| `docs/evidencias/prueba-crud-lectura-cloud.txt` | Pruebas de solo lectura en la nube tras el cambio de *health check* |
+| `docs/evidencias/prueba-ui-e2e-cloud.txt` | Interfaz rediseñada contra la nube, solo lectura |
+| `docs/evidencias/prueba-ui-e2e-local-v2.txt` | Interfaz rediseñada con escrituras contra XE local |
+| `docs/evidencias/prueba-crud-local-v2.txt` | CRUD por API contra XE local |
+| `docs/evidencias/prueba-seguridad.txt`, `prueba-seguridad-v2.txt` | Pruebas de seguridad (antes y después del rediseño) |
+| `docs/evidencias/prueba-conexion.txt`, `health.json`, `prueba-crud-api.txt`, `prueba-ui-e2e.txt`, `verificacion-esquema.txt` | Primeras pruebas contra Oracle XE local (interfaz anterior) |
+
+`docs/evidencias/diagnostico-oracle.txt` existe solo en el equipo de desarrollo y está excluido de Git, porque contiene huellas del wallet.
+
+## Anexo B: Capturas anteriores
+
+Las capturas de la primera versión de la interfaz, conectada a Oracle XE local, se conservan en `docs/screenshots/01-dashboard.png` … `12-responsive-movil.png`. Las de este manual están en `docs/screenshots/v2/`.
+
+## Anexo C: Documentación complementaria del repositorio
+
+| Documento | Contenido |
+|---|---|
+| `docs/ORACLE_CLOUD.md` | Detalle de la conexión con Autonomous Database, permisos y scripts de la nube |
+| `docs/DEPLOY.md` | Guía de despliegue en Render y Vercel, y diagnóstico |
+| `docs/CATALOGO.md` | Catálogo de videojuegos con descripciones |
+| `docs/DECISIONS.md` | Registro de decisiones de arquitectura |
+| `docs/PROGRESS.md` | Estado y pruebas de cada entrega |

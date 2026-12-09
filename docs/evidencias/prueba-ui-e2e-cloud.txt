@@ -1,0 +1,16 @@
+# UI E2E contra Oracle Cloud en modo SOLO LECTURA (2026-12-09 10:19 CST, Node v24.24.0)
+Estado inicial (filas|sum stock|sum precio|max id): 18|329|19752|21
+UI E2E -> http://localhost:3100 | verificacion en Oracle cloud | SOLO LECTURA
+[OK] Inicio cargado; estado "Oracle conectado" verificado por /api/health
+[OK] SELECT: catalogo con 18 productos = SELECT COUNT(*) en Oracle (18)
+[OK] Vista de tabla con ID, SKU, categoria, plataforma, precio, stock y fecha
+[OK] Busqueda "Halo": 1 resultado(s) = Oracle (1)
+[OK] Filtro "Nintendo Switch 2": 4 producto(s) = Oracle (4)
+[OK] Validacion de campos visible en el formulario
+[OK] Formularios de edicion y borrado mostrados y cancelados; Oracle sigue con 18 productos
+[OK] Arquitectura: API y Oracle verificados; sesion NEXUS_APP
+[OK] Vista movil (390 px)
+UI E2E: TODAS LAS PRUEBAS PASARON
+exit=0
+Estado final   (filas|sum stock|sum precio|max id): 18|329|19752|21
+RESULTADO: datos de Oracle Cloud sin cambios

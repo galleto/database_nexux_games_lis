@@ -1,51 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { api, type Health } from "@/lib/api";
+import Link from "next/link";
+import { HEALTH_COPY, databaseLabel, useHealth } from "./HealthProvider";
 
-/** Indicador real del estado de la conexion: consulta /api/health (SELECT ... FROM DUAL). */
+const DOT: Record<string, string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  danger: "bg-danger",
+  idle: "bg-faint animate-pulse motion-reduce:animate-none",
+};
+
+/** Indicador compacto del encabezado. El detalle completo esta en /arquitectura. */
 export function ConnectionStatus() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    const check = () =>
-      api
-        .health()
-        .then((h) => alive && (setHealth(h), setError(false)))
-        .catch(() => alive && setError(true));
-    check();
-    const t = setInterval(check, 30000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, []);
-
-  const ok = health && !error;
+  const { state, data, latencyMs } = useHealth();
+  const copy = HEALTH_COPY[state];
   return (
-    <div className="rounded-lg border border-ink-800 bg-ink-850 p-3">
-      <div className="flex items-center gap-2 text-xs font-medium">
-        <span
-          className={`h-2 w-2 rounded-full ${ok ? "bg-signal" : error ? "bg-danger" : "bg-ink-600"}`}
-          aria-hidden
-        />
-        <span className={ok ? "text-soft" : error ? "text-danger" : "text-mute"}>
-          {ok ? "Oracle conectado" : error ? "Sin conexion" : "Verificando..."}
+    <Link
+      href="/arquitectura"
+      title="Ver el estado verificado de la conexion"
+      className="flex items-center gap-2.5 rounded-full border border-line bg-deep/80 py-1.5 pr-3.5 pl-3 text-xs transition-colors hover:border-faint"
+    >
+      <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[copy.tone]}`} aria-hidden />
+      <span className="leading-tight">
+        <span className={`block font-medium ${copy.tone === "ok" ? "text-ink" : copy.tone === "idle" ? "text-mute" : copy.tone === "warn" ? "text-warn" : "text-danger"}`}>
+          {copy.label}
         </span>
-      </div>
-      {ok && (
-        <dl className="mt-2 space-y-0.5 font-mono text-[10px] leading-relaxed text-mute">
-          <div>Oracle {health.oracle.serverVersion}</div>
-          <div>
-            {health.oracle.USUARIO}@{health.oracle.SERVICIO}
-          </div>
-          <div>
-            {health.driver} {health.driverVersion} · {health.thinMode ? "Thin" : "Thick"}
-          </div>
-        </dl>
-      )}
-    </div>
+        {state === "ok" && (
+          <span className="hidden text-[11px] text-mute sm:block">
+            {databaseLabel(data)}
+            {latencyMs !== null && <span className="text-faint"> en {latencyMs} ms</span>}
+          </span>
+        )}
+      </span>
+    </Link>
   );
 }
