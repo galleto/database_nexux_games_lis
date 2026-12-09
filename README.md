@@ -46,6 +46,10 @@ cd frontend && npm install && npm run dev   # http://localhost:3000
 
 El backend también se conecta a Oracle Autonomous Database 26ai con wallet (mTLS), usando `DB_ENV=cloud` y `backend/.env.cloud`. Prueba de conexión de solo lectura: `cd backend && npm run test:cloud`. Guía completa en [`docs/ORACLE_CLOUD.md`](docs/ORACLE_CLOUD.md).
 
+## Despliegue (Render + Vercel)
+
+El backend se publica en Render y el frontend en Vercel. El sitio pide usuario y contraseña (Basic Auth), y Vercel se comunica con Render mediante una clave secreta (`x-api-key`). Guía completa: [`docs/DEPLOY.md`](docs/DEPLOY.md). Pruebas de seguridad: `bash scripts/test-security.sh`.
+
 ## API
 
 | Método | Ruta | SQL |

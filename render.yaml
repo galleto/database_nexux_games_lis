@@ -1,0 +1,37 @@
+# Blueprint de Render para la API de NEXUS GAMES (Express + node-oracledb Thin).
+# NO contiene secretos: las variables con `sync: false` se capturan en el panel
+# de Render al crear el Blueprint. El wallet (tnsnames.ora y ewallet.pem) se
+# sube a mano como Secret Files (Render los publica en /etc/secrets/).
+# Guia completa: docs/DEPLOY.md
+services:
+  - type: web
+    name: nexus-games-api
+    runtime: node
+    plan: free
+    region: oregon            # la mas cercana a la base de datos (us-phoenix-1)
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/healthz   # publico: solo {"status":"ok"}, hace SELECT 1 FROM DUAL
+    autoDeployTrigger: "off"        # se despliega manualmente desde el panel
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DB_ENV
+        value: cloud
+      - key: DB_USER
+        value: NEXUS_APP
+      - key: DB_CONNECT_STRING
+        value: nexusgames_tp
+      - key: DB_WALLET_LOCATION
+        value: /etc/secrets
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_PASSWORD          # contrasena de NEXUS_APP
+        sync: false
+      - key: DB_WALLET_PASSWORD   # contrasena del wallet (protege ewallet.pem)
+        sync: false
+      - key: API_KEY              # clave compartida con Vercel (minimo 32 caracteres)
+        sync: false
+      - key: CORS_ORIGIN          # https://<proyecto>.vercel.app
+        sync: false

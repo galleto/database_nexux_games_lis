@@ -172,7 +172,7 @@ cd .. && DB_ENV=cloud bash scripts/test-crud.sh
   - Ejecuta todo en una transacción y hace `ROLLBACK` si algo falla.
   - Si ya hay datos, no hace nada.
 - `scripts/test-crud.sh` con `DB_ENV=cloud`:
-  1. Exige que `/api/health` responda `"environment":"cloud"`, `"USUARIO":"NEXUS_APP"` y un servicio `*.adb.oraclecloud.com`. Así nunca escribe en la base local.
+  1. Exige que `/api/health` responda `"environment":"cloud"` y `"USUARIO":"NEXUS_APP"`. Así nunca escribe en la base local. Envía la cabecera `x-api-key`, que toma de `backend/.env.cloud` (ver `docs/DEPLOY.md`).
   2. Verifica cada operación directamente en Oracle con `backend/scripts/db-query.ts`, que solo permite SELECT y conecta como `NEXUS_APP`.
   3. Usa un registro identificable (`NX-TEST-hhmmss`) y borra solo ese registro, por su ID. También lo hace si la prueba se interrumpe (`trap`).
 - Resultados: 13/13 comprobaciones correctas y 0 registros de prueba restantes. Ver `docs/evidencias/prueba-crud-cloud.txt`.

@@ -47,10 +47,19 @@ const schema = z
     DB_WALLET_PASSWORD: z.string().min(1).optional(),
     PORT: z.coerce.number().int().positive().default(4000),
     CORS_ORIGIN: z.string().default("http://localhost:3000"),
+    // Clave compartida entre el proxy del frontend (Vercel) y esta API (Render).
+    // Obligatoria con DB_ENV=cloud; sin ella (solo local) la API no exige clave.
+    API_KEY: z.string().min(32, "debe tener al menos 32 caracteres").optional(),
+    // Saltos de proxy de confianza para calcular req.ip (1 en Render, 0 en local).
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Limite de peticiones por cliente y ventana (ventana fija, en memoria).
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
+    RATE_LIMIT_WRITE_MAX: z.coerce.number().int().positive().default(30),
   })
   .superRefine((v, ctx) => {
     if (v.DB_ENV !== "cloud") return;
-    for (const key of ["DB_WALLET_LOCATION", "DB_WALLET_PASSWORD"] as const) {
+    for (const key of ["DB_WALLET_LOCATION", "DB_WALLET_PASSWORD", "API_KEY"] as const) {
       if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: "obligatoria con DB_ENV=cloud" });
     }
   });

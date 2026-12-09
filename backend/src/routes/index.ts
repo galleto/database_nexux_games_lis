@@ -2,13 +2,16 @@ import { Router } from "express";
 import * as products from "../controllers/productController";
 import * as catalogs from "../repositories/catalogRepository";
 import { driverInfo } from "../config/db";
+import { env } from "../config/env";
 
 export const router = Router();
 
 // Estado de la conexion con Oracle (consulta real a DUAL)
+// (requiere la clave del proxy; en la nube no se expone el nombre interno del servicio)
 router.get("/health", async (_req, res) => {
-  const db = await catalogs.ping();
-  res.json({ status: "ok", database: "connected", ...driverInfo(), oracle: db });
+  const { SERVICIO, ...db } = await catalogs.ping();
+  const oracle = env.DB_ENV === "cloud" ? { ...db, SERVICIO: "Oracle Autonomous Database" } : { ...db, SERVICIO };
+  res.json({ status: "ok", database: "connected", ...driverInfo(), oracle });
 });
 
 // CRUD de productos

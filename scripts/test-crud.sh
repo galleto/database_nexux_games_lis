@@ -21,6 +21,15 @@ esac
 SKU="NX-TEST-$(date +%H%M%S)"
 ID=""
 
+# Clave x-api-key (obligatoria en la nube). Se toma de API_KEY o de backend/.env.cloud
+# y se pasa a curl en un archivo temporal (600) para no exponerla en la linea de comandos.
+KEY=${API_KEY:-}
+[ -z "$KEY" ] && [ "$TARGET" = cloud ] && KEY=$(grep '^API_KEY=' backend/.env.cloud 2>/dev/null | cut -d= -f2- | tr -d "'")
+HDR=$(mktemp); chmod 600 "$HDR"
+[ -n "$KEY" ] && printf 'x-api-key: %s\n' "$KEY" > "$HDR"
+unset KEY
+curl() { command curl -H @"$HDR" "$@"; }
+
 if [ "$TARGET" = local ]; then
   PW=$(grep '^DB_PASSWORD=' backend/.env | cut -d= -f2-)
   oracle() { # ejecuta SQL en Oracle sin pasar por la aplicacion
@@ -42,7 +51,7 @@ cleanup() {
     curl -s -o /dev/null -X DELETE "$API/products/$ID" && echo "  (limpieza: se borro el registro de prueba id=$ID, $SKU)"
   fi
 }
-trap cleanup EXIT
+trap 'cleanup; rm -f "$HDR"' EXIT
 
 pass() { echo "  [OK] $1"; }
 fail() { echo "  [FALLO] $1"; exit 1; }
@@ -52,8 +61,7 @@ HEALTH=$(curl -sf "$API/health") || fail "La API no responde en $API"
 echo "$HEALTH" | grep -q '"database":"connected"' && pass "GET /api/health -> Oracle conectado"
 if [ "$TARGET" = cloud ]; then
   # Garantiza que la API escribe en la nube y como NEXUS_APP, nunca en la base local ni como ADMIN.
-  echo "$HEALTH" | grep -q '"environment":"cloud"' && echo "$HEALTH" | grep -q '"USUARIO":"NEXUS_APP"' &&
-    echo "$HEALTH" | grep -q 'adb.oraclecloud.com' ||
+  echo "$HEALTH" | grep -q '"environment":"cloud"' && echo "$HEALTH" | grep -q '"USUARIO":"NEXUS_APP"' ||
     fail "La API en $API no esta conectada a Oracle Cloud como NEXUS_APP"
   pass "La API usa Oracle Cloud (DB_ENV=cloud) con el usuario NEXUS_APP"
   [ "$(oracle "SELECT USER FROM DUAL")" = NEXUS_APP ] && pass "El verificador directo tambien usa NEXUS_APP" ||

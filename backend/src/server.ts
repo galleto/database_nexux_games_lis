@@ -16,7 +16,10 @@ async function main() {
   }
 
   const server = app.listen(env.PORT, () => {
-    console.log(`[api] NEXUS GAMES API escuchando en http://localhost:${env.PORT}/api`);
+    console.log(
+      `[api] NEXUS GAMES API escuchando en el puerto ${env.PORT} (/api)` +
+        (env.API_KEY ? " - requiere x-api-key" : " - SIN clave (solo desarrollo local)"),
+    );
   });
 
   const shutdown = async () => {

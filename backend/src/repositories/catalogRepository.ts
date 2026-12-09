@@ -1,4 +1,5 @@
 /** Catalogos de apoyo (CATEGORIAS y PLATAFORMAS) para los formularios. */
+import oracledb from "oracledb";
 import { withConnection } from "../config/db";
 
 export async function findCategories() {
@@ -20,6 +21,14 @@ export async function findPlatforms() {
       nombre: x.NOMBRE,
       fabricante: x.FABRICANTE,
     }));
+  });
+}
+
+/** Comprobacion minima para el health check publico: SELECT 1 FROM DUAL. */
+export async function alive(): Promise<boolean> {
+  return withConnection(async (conn) => {
+    const r = await conn.execute<[number]>("SELECT 1 FROM DUAL", [], { outFormat: oracledb.OUT_FORMAT_ARRAY });
+    return r.rows?.[0]?.[0] === 1;
   });
 }
 
