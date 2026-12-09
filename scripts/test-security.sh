@@ -9,6 +9,7 @@
 # Secretos: API_KEY de backend/.env.cloud; APP_USER/APP_PASSWORD de frontend/.env.local.
 # Se pasan a curl por archivos temporales (600); nunca se imprimen.
 # Unico registro de prueba: SKU NX-TEST-SEC-hhmmss, que se borra al final.
+# SKIP_WRITES=1 omite el alta/baja real via frontend (no escribe en la base).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 API=${API:-http://localhost:4100/api}
@@ -69,12 +70,16 @@ check "GET / con credenciales incorrectas" "$(code --netrc-file "$TMP/badnetrc" 
 check "GET / con credenciales correctas" "$(code --netrc-file "$TMP/netrc" "$FE/")" 200
 check "GET /productos con credenciales correctas" "$(code --netrc-file "$TMP/netrc" "$FE/productos")" 200
 check "GET /api/products via frontend (productos)" "$(curl -s --netrc-file "$TMP/netrc" "$FE/api/products" | grep -o '"id":' | wc -l)" "$N"
-RES=$(curl -s --netrc-file "$TMP/netrc" -X POST -H 'Content-Type: application/json' -d "$BODY" "$FE/api/products")
-ID=$(echo "$RES" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-[ -n "$ID" ] && [ "$(oracle "SELECT COUNT(*) FROM PRODUCTOS WHERE ID_PRODUCTO=$ID AND SKU='$SKU'")" = 1 ] &&
-  pass "POST via frontend autenticado -> fila $ID en Oracle" || fail "POST via frontend"
-check "DELETE via frontend autenticado" "$(code --netrc-file "$TMP/netrc" -X DELETE "$FE/api/products/$ID")" 204
-[ "$(oracle "SELECT COUNT(*) FROM PRODUCTOS WHERE ID_PRODUCTO=$ID")" = 0 ] && { pass "Oracle: fila de prueba eliminada"; ID=""; } || fail "La fila sigue"
+if [ "${SKIP_WRITES:-0}" = 1 ]; then
+  echo "  (SKIP_WRITES=1: se omite el alta/baja real via frontend)"
+else
+  RES=$(curl -s --netrc-file "$TMP/netrc" -X POST -H 'Content-Type: application/json' -d "$BODY" "$FE/api/products")
+  ID=$(echo "$RES" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  [ -n "$ID" ] && [ "$(oracle "SELECT COUNT(*) FROM PRODUCTOS WHERE ID_PRODUCTO=$ID AND SKU='$SKU'")" = 1 ] &&
+    pass "POST via frontend autenticado -> fila $ID en Oracle" || fail "POST via frontend"
+  check "DELETE via frontend autenticado" "$(code --netrc-file "$TMP/netrc" -X DELETE "$FE/api/products/$ID")" 204
+  [ "$(oracle "SELECT COUNT(*) FROM PRODUCTOS WHERE ID_PRODUCTO=$ID")" = 0 ] && { pass "Oracle: fila de prueba eliminada"; ID=""; } || fail "La fila sigue"
+fi
 
 echo "== 4. Limite de peticiones: $RL (RATE_LIMIT_MAX=5, RATE_LIMIT_WRITE_MAX=2)"
 # Sin clave se cuenta por IP: puede haber peticiones previas en la ventana (p. ej. healthz),

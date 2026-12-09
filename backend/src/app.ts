@@ -5,7 +5,6 @@ import { router } from "./routes";
 import { errorHandler } from "./middleware/errorHandler";
 import { requireApiKey } from "./middleware/auth";
 import { generalLimiter, writeLimiter } from "./middleware/rateLimit";
-import * as catalogs from "./repositories/catalogRepository";
 
 export const app = express();
 
@@ -15,17 +14,15 @@ app.set("trust proxy", env.TRUST_PROXY);
 app.use(cors({ origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()) }));
 app.use(express.json({ limit: "100kb" }));
 
-// 1) Limite de peticiones para todo, incluso para intentos sin clave.
-app.use("/api", generalLimiter);
-
-// 2) Health check PUBLICO (Render): solo "ok"/"error", sin datos internos.
-app.get("/api/healthz", async (_req, res) => {
-  try {
-    res.json({ status: (await catalogs.alive()) ? "ok" : "error" });
-  } catch {
-    res.status(503).json({ status: "error" });
-  }
+// 1) Health check PUBLICO para Render: responde 200 al instante. No consulta
+//    Oracle, no exige API_KEY y no consume cuota del limite de peticiones.
+//    El estado real de la base se consulta en /api/health (protegido).
+app.get("/api/healthz", (_req, res) => {
+  res.status(200).json({ status: "ok" });
 });
+
+// 2) Limite de peticiones para el resto de la API, incluso para intentos sin clave.
+app.use("/api", generalLimiter);
 
 // 3) Todo lo demas exige la clave compartida del proxy del frontend.
 app.use("/api", requireApiKey, writeLimiter, router);

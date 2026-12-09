@@ -1,0 +1,19 @@
+# CRUD sin escrituras reales contra Oracle Cloud (2026-12-09 08:29 CST) - API en :4100, Node v24.24.0
+Estado inicial (filas|sum stock|sum precio|max id): 18|329|19752|21
+== Lecturas (SELECT)
+  GET /products -> 18 productos (Oracle: 18)
+  GET /products/1 -> "sku":"NS2-ZELDA-TOTK" "nombre":"The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition"  (Oracle: NS2-ZELDA-TOTK The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition)
+  GET /products?q=zelda -> "sku":"NS2-ZELDA-TOTK" 
+  GET /categories -> 7 | GET /platforms -> 4
+  GET /stats -> "totalProductos":18 "stockBajo":4 "sinStock":1 
+  GET /products/999999 -> HTTP 404
+== Escrituras que NO modifican filas
+  POST datos invalidos -> HTTP 400 (rechazado por validacion antes de Oracle)
+  POST JSON mal formado -> HTTP 400
+  PUT /products/999999 (inexistente) -> HTTP 404
+  DELETE /products/999999 (inexistente) -> HTTP 404
+== Protecciones
+  GET /health sin clave -> HTTP 401 | con clave -> "database":"connected" "USUARIO":"NEXUS_APP" 
+  10x /healthz en la instancia con RATE_LIMIT_MAX=5 -> 200 200 200 200 200 200 200 200 200 200 (no consume cuota)
+Estado final  (filas|sum stock|sum precio|max id): 18|329|19752|21
+RESULTADO: datos de produccion sin cambios

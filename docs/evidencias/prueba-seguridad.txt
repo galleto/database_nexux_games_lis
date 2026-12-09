@@ -1,4 +1,4 @@
-# bash scripts/test-security.sh (2026-12-09 07:33 CST) - Node v24.24.0
+# SKIP_WRITES=1 bash scripts/test-security.sh (2026-12-09 08:29 CST) - healthz sin Oracle, Node v24.24.0
 == 1. Backend sin clave (alguien que se salta el frontend): http://localhost:4100/api
   [OK] GET /healthz publico -> {"status":"ok"} (sin datos internos)
   [OK] GET /health sin clave -> 401
@@ -23,9 +23,7 @@
   [OK] GET / con credenciales correctas -> 200
   [OK] GET /productos con credenciales correctas -> 200
   [OK] GET /api/products via frontend (productos) -> 18
-  [OK] POST via frontend autenticado -> fila 27 en Oracle
-  [OK] DELETE via frontend autenticado -> 204
-  [OK] Oracle: fila de prueba eliminada
+  (SKIP_WRITES=1: se omite el alta/baja real via frontend)
 == 4. Limite de peticiones: http://localhost:4101/api (RATE_LIMIT_MAX=5, RATE_LIMIT_WRITE_MAX=2)
   sin clave, 6 peticiones: 401 401 401 401 401 429
   [OK] Los intentos sin clave tambien se limitan (429, sin ningun 200)

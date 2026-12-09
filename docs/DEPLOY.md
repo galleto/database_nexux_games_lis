@@ -27,6 +27,7 @@ Navegador ──(usuario/contraseña, Basic Auth)──▶ Vercel (Next.js, src/
   - En la nube, la API no arranca sin `API_KEY` (de al menos 32 caracteres).
   - En producción, el frontend responde 503 si faltan `APP_USER`, `APP_PASSWORD` o `API_KEY`.
   - El build de Vercel falla si falta `BACKEND_URL` o si no usa `https://`.
+- **Health check.** `/api/healthz` responde 200 `{"status":"ok"}` al instante. No consulta Oracle, no exige clave y no consume cuota del límite de peticiones. El estado real de la base se ve en `/api/health` (protegido) y en el log de arranque.
 - **Datos internos.** `/api/healthz` solo responde `{"status":"ok"}`. En la nube, `/api/health` (protegido) no muestra el nombre interno del servicio de Oracle. Las credenciales y la clave nunca llegan al navegador.
 
 ## 0. Antes de empezar
@@ -48,7 +49,7 @@ Navegador ──(usuario/contraseña, Basic Auth)──▶ Vercel (Next.js, src/
    - Root Directory `backend`, plan Free, región Oregon.
    - Build: `npm ci --include=dev && npm run build`.
    - Start: `npm start`, que ejecuta `node dist/server.js`.
-   - Health check: `/api/healthz`.
+   - Health check: `/api/healthz`. Responde sin consultar Oracle, así que el deploy no depende de la base.
 2. **Variables secretas.** Render las pide al crear el Blueprint, porque están marcadas `sync: false`:
 
    | Variable | Valor |
@@ -70,7 +71,18 @@ Navegador ──(usuario/contraseña, Basic Auth)──▶ Vercel (Next.js, src/
    ```
    [oracle] Pool creado (node-oracledb 26.1.0, modo Thin, entorno cloud) -> nexusgames_tp
    [api] NEXUS GAMES API escuchando en el puerto 10000 (/api) - requiere x-api-key
+   [oracle] Conexion verificada como NEXUS_APP (... ms)
    ```
+   En modo Thin, "Pool creado" **no prueba la conexión**, porque el pool abre las conexiones en segundo plano. La prueba es la línea "Conexion verificada". Si en su lugar aparece `[oracle] ERROR: no se pudo abrir una conexion ... -> CODIGO: mensaje`, el código indica la causa:
+
+   | Código | Causa probable |
+   |---|---|
+   | `NJS-040` (queueTimeout de 15 s) o `NJS-510` | Red bloqueada: la ACL de la base no permite las IPs de Render, o la base está detenida |
+   | `NJS-503` / `NJS-511` | Conexión rechazada: host o puerto incorrecto, o la base está detenida |
+   | `ORA-01017` | Usuario o contraseña incorrectos (`DB_USER` / `DB_PASSWORD`) |
+   | Error de lectura del wallet o del PEM | Faltan los Secret Files, tienen otro nombre, o `DB_WALLET_PASSWORD` es incorrecta |
+
+   Mientras Oracle no responda, `/api/healthz` sigue en 200 y `/api/*` responde 503 en un máximo de 15 s.
 5. **Verificar:**
    ```bash
    curl https://<servicio>.onrender.com/api/healthz            # {"status":"ok"}

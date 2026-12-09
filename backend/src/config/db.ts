@@ -42,13 +42,64 @@ export function connectionOptions(): oracledb.ConnectionAttributes {
   return base;
 }
 
+/** Espera maxima (ms) por una conexion libre del pool antes de fallar con NJS-040. */
+export const POOL_QUEUE_TIMEOUT_MS = 15_000;
+
 export async function initPool(): Promise<void> {
   pool = await oracledb.createPool({
     ...connectionOptions(),
     poolMin: 1,
     poolMax: 5,
     poolIncrement: 1,
+    // Sin conexion disponible, la peticion falla a los 15 s en vez de esperar 60 s
+    // (valor por defecto del driver). queueMax sigue en su valor por defecto (500).
+    queueTimeout: POOL_QUEUE_TIMEOUT_MS,
   });
+}
+
+/**
+ * Describe un error de Oracle/node-oracledb con informacion tecnica util para
+ * el log (codigo ORA-/NJS- y mensaje), SIN secretos: los mensajes del driver no
+ * incluyen contrasenas, y aqui ademas se ocultan nombres de host, IPs y
+ * descriptores de conexion completos.
+ */
+export function describeOracleError(err: unknown): string {
+  const e = err as { code?: string; errorNum?: number; message?: string };
+  const code = e.code ?? (e.errorNum ? `ORA-${String(e.errorNum).padStart(5, "0")}` : "SIN_CODIGO");
+  const message = String(e.message ?? err)
+    .split("\n")[0]
+    .replace(/\(DESCRIPTION=.*$/i, "(descriptor oculto)")
+    .replace(/\b[\w.-]+\.oraclecloud\.com\b/gi, "[host]")
+    .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, "[ip]")
+    .slice(0, 300);
+  // Los mensajes del driver ya empiezan con su codigo ("NJS-503: ..."): no duplicarlo.
+  return message.startsWith(code) ? message : `${code}: ${message}`;
+}
+
+/** Codigos que indican que Oracle no esta disponible (red, timeout, pool agotado). */
+export function isOracleUnavailable(err: unknown): boolean {
+  const e = err as { code?: string; errorNum?: number };
+  if (e.code && /^NJS-(040|500|501|503|510|511|521)$/.test(e.code)) return true;
+  return !!e.errorNum && [12170, 12514, 12541, 12543, 12545, 12547, 12560, 12506].includes(e.errorNum);
+}
+
+/**
+ * Diagnostico en segundo plano: en modo Thin, createPool NO abre conexiones
+ * (las crea una tarea de fondo), asi que "Pool creado" no prueba la conexion.
+ * Esta funcion hace SELECT 1 FROM DUAL y deja el resultado en el log.
+ */
+export async function verifyConnection(): Promise<void> {
+  const t0 = Date.now();
+  try {
+    const user = await withConnection(async (conn) => {
+      const r = await conn.execute<[string]>("SELECT USER FROM DUAL", [], { outFormat: oracledb.OUT_FORMAT_ARRAY });
+      return r.rows?.[0]?.[0];
+    });
+    console.log(`[oracle] Conexion verificada como ${user} (${Date.now() - t0} ms)`);
+  } catch (err) {
+    console.error(`[oracle] ERROR: no se pudo abrir una conexion tras ${Date.now() - t0} ms -> ${describeOracleError(err)}`);
+    console.error("[oracle] Revisar: acceso de red de la base (ACL), estado Available, Secret Files y credenciales.");
+  }
 }
 
 /**

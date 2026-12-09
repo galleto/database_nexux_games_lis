@@ -3,6 +3,7 @@
  * en respuestas HTTP comprensibles, sin exponer detalles internos.
  */
 import type { NextFunction, Request, Response } from "express";
+import { describeOracleError, isOracleUnavailable } from "../config/db";
 
 export class HttpError extends Error {
   constructor(
@@ -38,6 +39,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(400).json({ error: "El cuerpo de la peticion no es JSON valido" });
     return;
   }
-  console.error("[error]", (err as Error).message);
+  if (isOracleUnavailable(err)) {
+    // Oracle inalcanzable o pool sin conexiones: 503 y detalle tecnico (sin secretos) en el log.
+    console.error(`[oracle] Base de datos no disponible -> ${describeOracleError(err)}`);
+    res.status(503).json({ error: "Base de datos no disponible. Intenta de nuevo en unos segundos." });
+    return;
+  }
+  console.error(`[error] ${describeOracleError(err)}`);
   res.status(500).json({ error: "Error interno del servidor" });
 }

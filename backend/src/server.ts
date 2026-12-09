@@ -1,7 +1,7 @@
 /** Punto de entrada: abre el pool de Oracle y luego levanta el servidor HTTP. */
 import { app } from "./app";
 import { env } from "./config/env";
-import { initPool, closePool, driverInfo } from "./config/db";
+import { initPool, closePool, driverInfo, describeOracleError, verifyConnection } from "./config/db";
 
 async function main() {
   try {
@@ -11,7 +11,7 @@ async function main() {
       `[oracle] Pool creado (${info.driver} ${info.driverVersion}, modo ${info.thinMode ? "Thin" : "Thick"}, entorno ${info.environment}) -> ${env.DB_CONNECT_STRING}`,
     );
   } catch (err) {
-    console.error("[oracle] No se pudo conectar a Oracle:", (err as Error).message);
+    console.error(`[oracle] No se pudo crear el pool: ${describeOracleError(err)}`);
     process.exit(1);
   }
 
@@ -20,6 +20,8 @@ async function main() {
       `[api] NEXUS GAMES API escuchando en el puerto ${env.PORT} (/api)` +
         (env.API_KEY ? " - requiere x-api-key" : " - SIN clave (solo desarrollo local)"),
     );
+    // Diagnostico en segundo plano: no bloquea el arranque ni el health check.
+    void verifyConnection();
   });
 
   const shutdown = async () => {
