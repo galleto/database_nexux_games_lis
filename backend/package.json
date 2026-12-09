@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "test:connection": "tsx scripts/test-connection.ts",
     "test:cloud": "tsx scripts/test-cloud-connection.ts",
+    "diag:oracle": "tsx scripts/diag-oracle.ts",
     "cloud:setup": "tsx scripts/cloud-setup.ts",
     "cloud:seed": "tsx scripts/cloud-seed.ts",
     "cloud:catalog": "tsx scripts/cloud-catalog.ts",

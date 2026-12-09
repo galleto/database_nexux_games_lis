@@ -83,6 +83,19 @@ Navegador ──(usuario/contraseña, Basic Auth)──▶ Vercel (Next.js, src/
    | Error de lectura del wallet o del PEM | Faltan los Secret Files, tienen otro nombre, o `DB_WALLET_PASSWORD` es incorrecta |
 
    Mientras Oracle no responda, `/api/healthz` sigue en 200 y `/api/*` responde 503 en un máximo de 15 s.
+
+   **Por qué casi siempre aparece `NJS-040`.** El alias del wallet trae `retry_count=20` y `retry_delay=3`, así que cualquier fallo de DNS, TCP o TLS (incluida una contraseña del wallet incorrecta o un PEM alterado) se reintenta durante más de 60 s, y el pool solo informa `NJS-040`. Por eso, cuando la verificación falla, el servidor ejecuta automáticamente un **diagnóstico por etapas** (`backend/src/config/oracleDiagnostics.ts`) y escribe líneas `[diag]`:
+
+   | Paso | Qué comprueba | Si falla |
+   |---|---|---|
+   | 1/6 Archivos | Existen `tnsnames.ora` y `ewallet.pem`, alias presente, estructura del PEM y huellas SHA-256 cortas | Revisar los Secret Files: nombres exactos y contenido |
+   | 2/6 Wallet | `DB_WALLET_PASSWORD` descifra la clave privada (sin red); avisa si el valor tiene comillas o espacios | Contraseña del wallet incorrecta o PEM alterado |
+   | 3/6 DNS | El host del alias resuelve (5 s máx.) | DNS de la red de salida o alias incorrecto |
+   | 4/6 TCP | El puerto acepta conexiones (5 s máx.) | Bloqueo de red de salida o ACL de la base |
+   | 5/6 TLS/mTLS | Handshake con el certificado del wallet, como el driver (8 s máx.) | Certificado o clave del wallet rechazados, wallet rotado |
+   | 6/6 Oracle | Sesión real como `NEXUS_APP`, con `retry_count=0` solo en una copia en memoria (20 s máx.) | `ORA-01017` = usuario/contraseña; `ORA-12514/12506` = servicio; `ORA-28000` = cuenta bloqueada |
+
+   La última línea, `[diag] RESULTADO: ...`, indica el primer paso que falló. Para comparar los Secret Files con los archivos locales, ejecutar `npm run diag:oracle` en `backend/` y comparar las huellas `sha256=` del paso 1: si `sha256` difiere pero `normalizada` coincide, solo cambiaron los finales de línea o los espacios al final, y el contenido es el mismo; si también difiere `normalizada`, el archivo de Render está alterado o es de otro wallet. Para ejecutar el diagnóstico aunque la conexión funcione, agregar `DIAG_ORACLE=1` en Render y quitarla después (cualquier otro valor se interpreta como `0`). El diagnóstico no imprime contraseñas, hosts, IPs, nombres de servicio ni contenido del wallet.
 5. **Verificar:**
    ```bash
    curl https://<servicio>.onrender.com/api/healthz            # {"status":"ok"}

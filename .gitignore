@@ -22,3 +22,6 @@ next-env.d.ts
 *.log
 .vscode/
 .idea/
+
+# Evidencia local del diagnostico Oracle: contiene huellas de los archivos del wallet
+docs/evidencias/diagnostico-oracle.txt

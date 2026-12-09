@@ -56,6 +56,12 @@ const schema = z
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     RATE_LIMIT_WRITE_MAX: z.coerce.number().int().positive().default(30),
+    // "1" = ejecutar el diagnostico Oracle por etapas al arrancar aunque la conexion
+    // funcione. Cualquier otro valor (o ausente) equivale a "0": nunca impide arrancar.
+    DIAG_ORACLE: z
+      .string()
+      .optional()
+      .transform((v): "0" | "1" => (v?.trim() === "1" ? "1" : "0")),
   })
   .superRefine((v, ctx) => {
     if (v.DB_ENV !== "cloud") return;

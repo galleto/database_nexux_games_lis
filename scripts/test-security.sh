@@ -64,7 +64,10 @@ echo "$HEALTH" | grep -qi 'oraclecloud.com' && fail "health expone el nombre int
 
 echo "== 3. Frontend (Basic Auth): $FE"
 check "GET / sin credenciales" "$(code "$FE/")" 401
-curl -s -D - -o /dev/null "$FE/" | grep -qi '^www-authenticate: Basic' && pass "Responde WWW-Authenticate: Basic (ventana de inicio de sesion)" || fail "Falta WWW-Authenticate"
+# Se guardan las cabeceras antes de buscar: con pipefail, "curl | grep -q" puede
+# fallar por SIGPIPE si grep termina antes de que curl acabe de escribir.
+HDRS=$(curl -s -D - -o /dev/null "$FE/")
+grep -qi '^www-authenticate: Basic' <<<"$HDRS" && pass "Responde WWW-Authenticate: Basic (ventana de inicio de sesion)" || fail "Falta WWW-Authenticate"
 check "GET /api/products sin credenciales" "$(code "$FE/api/products")" 401
 check "GET / con credenciales incorrectas" "$(code --netrc-file "$TMP/badnetrc" "$FE/")" 401
 check "GET / con credenciales correctas" "$(code --netrc-file "$TMP/netrc" "$FE/")" 200

@@ -88,7 +88,7 @@ export function isOracleUnavailable(err: unknown): boolean {
  * (las crea una tarea de fondo), asi que "Pool creado" no prueba la conexion.
  * Esta funcion hace SELECT 1 FROM DUAL y deja el resultado en el log.
  */
-export async function verifyConnection(): Promise<void> {
+export async function verifyConnection(): Promise<boolean> {
   const t0 = Date.now();
   try {
     const user = await withConnection(async (conn) => {
@@ -96,9 +96,11 @@ export async function verifyConnection(): Promise<void> {
       return r.rows?.[0]?.[0];
     });
     console.log(`[oracle] Conexion verificada como ${user} (${Date.now() - t0} ms)`);
+    return true;
   } catch (err) {
     console.error(`[oracle] ERROR: no se pudo abrir una conexion tras ${Date.now() - t0} ms -> ${describeOracleError(err)}`);
     console.error("[oracle] Revisar: acceso de red de la base (ACL), estado Available, Secret Files y credenciales.");
+    return false;
   }
 }
 
