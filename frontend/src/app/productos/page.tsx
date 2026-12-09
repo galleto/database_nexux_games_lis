@@ -19,7 +19,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "nombre", label: "Nombre (A-Z)" },
   { value: "precio-asc", label: "Precio: menor a mayor" },
   { value: "precio-desc", label: "Precio: mayor a menor" },
-  { value: "stock", label: "Menos existencias" },
+  { value: "stock", label: "Menos disponibles" },
 ];
 
 /**
@@ -130,7 +130,7 @@ export default function ProductsPage() {
     <>
       <PageHeader
         title="Catálogo"
-        description="Consulta, registra, modifica y elimina los videojuegos de la tabla PRODUCTOS en Oracle."
+        description="Consulta, registra, modifica y elimina los videojuegos de la tabla PRODUCTOS en Oracle: precio de venta, precio de renta por día y unidades."
         actions={
           <button
             onClick={() => setEditing("new")}
@@ -357,6 +357,13 @@ function ProductCard({ product: p, onEdit, onDelete }: { product: Product; onEdi
           <span className="font-display text-sm font-semibold text-ink tabular-nums">{money.format(p.precio)}</span>
           <StockBadge stock={p.stock} min={p.stockMinimo} />
         </div>
+        <p className="mt-1 flex justify-between gap-2 text-[11px] text-mute tabular-nums">
+          <span>{p.precioRentaDia === null ? "No se renta" : `Renta ${money.format(p.precioRentaDia)}/día`}</span>
+          <span title="Disponibles de las unidades totales">
+            {p.stock}/{p.stockTotal}
+            {p.rentadas > 0 ? ` · ${p.rentadas} rentada${p.rentadas === 1 ? "" : "s"}` : ""}
+          </span>
+        </p>
         <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2">
           <span className="truncate font-mono text-[11px] text-faint">{p.sku}</span>
           <div className="flex shrink-0">
@@ -376,7 +383,7 @@ function ProductCard({ product: p, onEdit, onDelete }: { product: Product; onEdi
 function ProductTable({ products, onEdit, onDelete }: { products: Product[]; onEdit: (p: Product) => void; onDelete: (p: Product) => void }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-line-soft bg-deep">
-      <table className="w-full min-w-[860px] text-sm">
+      <table className="w-full min-w-[940px] text-sm">
         <thead>
           <tr className="border-b border-line-soft text-left text-xs text-mute">
             <th className="px-4 py-3 font-medium">ID</th>
@@ -384,8 +391,9 @@ function ProductTable({ products, onEdit, onDelete }: { products: Product[]; onE
             <th className="px-4 py-3 font-medium">SKU</th>
             <th className="px-4 py-3 font-medium">Categoría</th>
             <th className="px-4 py-3 font-medium">Plataforma</th>
-            <th className="px-4 py-3 text-right font-medium">Precio</th>
-            <th className="px-4 py-3 text-right font-medium">Stock</th>
+            <th className="px-4 py-3 text-right font-medium">Venta</th>
+            <th className="px-4 py-3 text-right font-medium">Renta/día</th>
+            <th className="px-4 py-3 text-right font-medium">Disponibles</th>
             <th className="px-4 py-3 font-medium">Registro</th>
             <th className="px-4 py-3">
               <span className="sr-only">Acciones</span>
@@ -411,8 +419,13 @@ function ProductTable({ products, onEdit, onDelete }: { products: Product[]; onE
                 </span>
               </td>
               <td className="px-4 py-3 text-right text-ink tabular-nums">{money.format(p.precio)}</td>
+              <td className="px-4 py-3 text-right text-mute tabular-nums">{p.precioRentaDia === null ? "—" : money.format(p.precioRentaDia)}</td>
               <td className="px-4 py-3 text-right">
                 <StockBadge stock={p.stock} min={p.stockMinimo} />
+                <span className="mt-0.5 block text-[11px] text-faint tabular-nums">
+                  de {p.stockTotal}
+                  {p.rentadas > 0 ? `, ${p.rentadas} rentada${p.rentadas === 1 ? "" : "s"}` : ""}
+                </span>
               </td>
               <td className="px-4 py-3 text-xs text-mute">{new Date(p.fechaRegistro).toLocaleDateString("es-MX")}</td>
               <td className="px-4 py-3">
@@ -439,7 +452,7 @@ function StockBadge({ stock, min }: { stock: number; min: number }) {
       ? ["bg-danger/12 text-danger", "Agotado"]
       : stock <= min
         ? ["bg-warn/12 text-warn", `Quedan ${integer.format(stock)}`]
-        : ["bg-ok/10 text-ok", `${integer.format(stock)} en stock`];
+        : ["bg-ok/10 text-ok", `${integer.format(stock)} disponibles`];
   return <span className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap tabular-nums ${tone}`}>{text}</span>;
 }
 

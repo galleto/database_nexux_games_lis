@@ -7,6 +7,9 @@ import { ConnectionStatus } from "./ConnectionStatus";
 const NAV = [
   { href: "/", label: "Inicio" },
   { href: "/productos", label: "Catálogo" },
+  { href: "/clientes", label: "Clientes" },
+  { href: "/ventas", label: "Ventas" },
+  { href: "/rentas", label: "Rentas" },
   { href: "/arquitectura", label: "Arquitectura" },
 ];
 

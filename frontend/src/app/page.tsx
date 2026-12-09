@@ -50,7 +50,7 @@ export default function HomePage() {
       <section className="grid items-end gap-8 lg:grid-cols-[minmax(0,26rem)_1fr]">
         <div>
           <h1 className="font-display text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-ink sm:text-4xl">
-            El inventario de la tienda, en tiempo real.
+            Ventas, rentas e inventario, en tiempo real.
           </h1>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-mute">
             {stats
@@ -97,10 +97,23 @@ export default function HomePage() {
       {error && <ErrorPanel message={error} onRetry={load} />}
 
       {/* Indicadores calculados por Oracle (GET /api/stats) */}
-      <section aria-label="Indicadores del inventario" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line-soft bg-deep lg:grid-cols-4">
+      <section aria-label="Indicadores de la tienda" className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line-soft bg-line-soft lg:grid-cols-4">
         <Figure label="Productos registrados" value={stats && integer.format(stats.totalProductos)} note="Filas en PRODUCTOS" />
-        <Figure label="Unidades en almacén" value={stats && integer.format(stats.totalUnidades)} note="SUM(STOCK)" />
-        <Figure label="Valor del inventario" value={stats && money.format(stats.valorInventario)} note="SUM(STOCK × PRECIO)" />
+        <Figure
+          label="Unidades disponibles"
+          value={stats && integer.format(stats.totalUnidades)}
+          note={stats ? `SUM(STOCK) · ${integer.format(stats.unidadesFisicas)} físicas` : "SUM(STOCK)"}
+        />
+        <Figure label="Ventas registradas" value={stats && integer.format(stats.ventasRegistradas)} note="Filas en VENTAS" />
+        <Figure label="Ingresos por ventas" value={stats && money.format(stats.ingresosVentas)} note="SUM(VENTAS.TOTAL)" />
+        <Figure
+          label="Rentas activas"
+          value={stats && integer.format(stats.rentasActivas)}
+          note={stats ? `${integer.format(stats.unidadesRentadas)} unidades fuera · ${stats.rentasVencidas} vencida${stats.rentasVencidas === 1 ? "" : "s"}` : ""}
+          tone={stats && stats.rentasVencidas > 0 ? "warn" : undefined}
+        />
+        <Figure label="Ingresos por rentas" value={stats && money.format(stats.ingresosRentas)} note="TOTAL + RECARGO, sin canceladas" />
+        <Figure label="Valor del inventario" value={stats && money.format(stats.valorInventario)} note="SUM(STOCK_TOTAL × PRECIO)" />
         <Figure
           label="Por reabastecer"
           value={stats && integer.format(stats.stockBajo)}
@@ -171,7 +184,7 @@ export default function HomePage() {
 
 function Figure({ label, value, note, tone }: { label: string; value: string | null; note: string; tone?: "warn" }) {
   return (
-    <div className="border-line-soft px-5 py-5 not-last:border-r max-lg:nth-2:border-r-0 max-lg:nth-[-n+2]:border-b sm:px-6">
+    <div className="bg-deep px-5 py-5 sm:px-6">
       <p className="text-[13px] text-mute">{label}</p>
       <p className={`mt-2 font-display text-xl font-semibold tabular-nums sm:text-2xl ${tone === "warn" ? "text-warn" : "text-ink"}`}>
         {value ?? <span className="inline-block h-7 w-24 animate-pulse rounded bg-raise align-middle motion-reduce:animate-none" />}

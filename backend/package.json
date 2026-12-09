@@ -13,6 +13,7 @@
     "cloud:setup": "tsx scripts/cloud-setup.ts",
     "cloud:seed": "tsx scripts/cloud-seed.ts",
     "cloud:catalog": "tsx scripts/cloud-catalog.ts",
+    "cloud:migrate": "tsx scripts/cloud-migrate.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

@@ -49,13 +49,23 @@ const OPERATIONS = [
   { action: "Registrar producto", method: "POST", path: "/api/products", sql: "INSERT INTO PRODUCTOS (…) VALUES (:sku, …) RETURNING ID_PRODUCTO INTO :id" },
   { action: "Guardar cambios", method: "PUT", path: "/api/products/:id", sql: "UPDATE PRODUCTOS SET … WHERE ID_PRODUCTO = :id" },
   { action: "Eliminar", method: "DELETE", path: "/api/products/:id", sql: "DELETE FROM PRODUCTOS WHERE ID_PRODUCTO = :id" },
-  { action: "Indicadores de Inicio", method: "GET", path: "/api/stats", sql: "SELECT COUNT(*), SUM(STOCK), SUM(STOCK * PRECIO) … GROUP BY" },
+  { action: "Indicadores de Inicio", method: "GET", path: "/api/stats", sql: "SELECT COUNT(*), SUM(STOCK), SUM(STOCK_TOTAL * PRECIO), (SELECT SUM(TOTAL) FROM VENTAS) …" },
+  { action: "Registrar cliente", method: "POST", path: "/api/clients", sql: "INSERT INTO CLIENTES (NOMBRE, TELEFONO, EMAIL) VALUES (:nombre, …) RETURNING ID_CLIENTE INTO :id" },
+  { action: "Registrar venta", method: "POST", path: "/api/sales", sql: "INSERT INTO VENTAS …; UPDATE PRODUCTOS SET STOCK = STOCK - :n, STOCK_TOTAL = STOCK_TOTAL - :n WHERE STOCK >= :n; INSERT INTO DETALLE_VENTAS …; COMMIT" },
+  { action: "Registrar renta", method: "POST", path: "/api/rentals", sql: "INSERT INTO RENTAS …; UPDATE PRODUCTOS SET STOCK = STOCK - :n WHERE STOCK >= :n; INSERT INTO DETALLE_RENTAS …; COMMIT" },
+  { action: "Registrar devolución", method: "POST", path: "/api/rentals/:id/returns", sql: "SELECT … FOR UPDATE; UPDATE DETALLE_RENTAS SET CANTIDAD_DEVUELTA = CANTIDAD_DEVUELTA + :n …; UPDATE PRODUCTOS SET STOCK = STOCK + :n; COMMIT" },
+  { action: "Cancelar renta", method: "POST", path: "/api/rentals/:id/cancel", sql: "UPDATE PRODUCTOS SET STOCK = STOCK + :n; UPDATE RENTAS SET ESTADO = 'CANCELADA' …; COMMIT" },
 ];
 
 const TABLES = [
   { name: "CATEGORIAS", cols: "ID_CATEGORIA (PK), NOMBRE (UNIQUE), DESCRIPCION" },
   { name: "PLATAFORMAS", cols: "ID_PLATAFORMA (PK), NOMBRE (UNIQUE), FABRICANTE" },
-  { name: "PRODUCTOS", cols: "ID_PRODUCTO (PK), SKU (UNIQUE), NOMBRE, ID_CATEGORIA (FK), ID_PLATAFORMA (FK), PRECIO, STOCK, STOCK_MINIMO, FECHA_REGISTRO" },
+  { name: "PRODUCTOS", cols: "ID_PRODUCTO (PK), SKU (UNIQUE), NOMBRE, ID_CATEGORIA (FK), ID_PLATAFORMA (FK), PRECIO (venta), PRECIO_RENTA_DIA, STOCK (disponibles), STOCK_TOTAL (físicas), STOCK_MINIMO, FECHA_REGISTRO" },
+  { name: "CLIENTES", cols: "ID_CLIENTE (PK), NOMBRE, TELEFONO (UNIQUE), EMAIL (UNIQUE), FECHA_REGISTRO" },
+  { name: "VENTAS", cols: "ID_VENTA (PK), ID_CLIENTE (FK), CLAVE_OPERACION (UNIQUE), FECHA_VENTA, TOTAL" },
+  { name: "DETALLE_VENTAS", cols: "ID_VENTA + ID_PRODUCTO (PK, FK), CANTIDAD, PRECIO_UNITARIO (histórico), SUBTOTAL (virtual)" },
+  { name: "RENTAS", cols: "ID_RENTA (PK), ID_CLIENTE (FK), CLAVE_OPERACION (UNIQUE), FECHA_RENTA, DIAS, FECHA_LIMITE (virtual), ESTADO, TOTAL, RECARGO, FECHA_CIERRE" },
+  { name: "DETALLE_RENTAS", cols: "ID_RENTA + ID_PRODUCTO (PK, FK), CANTIDAD, PRECIO_DIA (histórico), DIAS, SUBTOTAL (virtual), CANTIDAD_DEVUELTA" },
 ];
 
 const TONE_TEXT: Record<string, string> = { ok: "text-ok", warn: "text-warn", danger: "text-danger", idle: "text-mute" };
@@ -194,7 +204,7 @@ export default function ArchitecturePage() {
             Modelo de datos
           </h2>
           <p className="mt-1 text-sm text-mute">
-            Cada producto pertenece a una categoría y a una plataforma. Los ID los asignan secuencias mediante triggers.
+            Ocho tablas: el catálogo, los clientes y las ventas y rentas con su detalle. Los ID los asignan secuencias mediante triggers.
           </p>
           <ul className="mt-5 space-y-3">
             {TABLES.map((t) => (
@@ -205,7 +215,7 @@ export default function ArchitecturePage() {
             ))}
           </ul>
           <p className="mt-4 text-[13px] leading-relaxed text-mute">
-            Restricciones: claves primarias y foráneas, UNIQUE en SKU y nombres, CHECK de precio, existencias y formato de SKU, y NOT NULL en los campos obligatorios.
+            80 restricciones: claves primarias y foráneas, UNIQUE en SKU, teléfono y claves de operación, CHECK de precios, cantidades, estados y STOCK ≤ STOCK_TOTAL, y NOT NULL en los campos obligatorios. Ventas, rentas y devoluciones se ejecutan en una transacción.
           </p>
         </section>
       </div>

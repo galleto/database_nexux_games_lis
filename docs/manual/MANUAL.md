@@ -45,19 +45,21 @@
 
 # 1. Introducción y objetivos
 
-NEXUS GAMES es un sistema web para administrar el catálogo y las existencias de una tienda de videojuegos. Es una herramienta interna de inventario, no una tienda en línea: permite consultar, registrar, modificar y eliminar productos, y muestra indicadores del inventario calculados por la base de datos.
+NEXUS GAMES es un sistema web para una tienda de videojuegos que **vende y renta** juegos físicos. Es una herramienta interna del mostrador, no una tienda en línea: administra el catálogo, los clientes, las ventas, las rentas por día y sus devoluciones, y controla el inventario por unidades físicas. Los indicadores los calcula la base de datos.
 
-El objetivo académico central es demostrar la **conexión real entre un lenguaje de programación y Oracle Database**. Cada acción de la interfaz se convierte en una sentencia SQL (`SELECT`, `INSERT`, `UPDATE` o `DELETE`) que se ejecuta sobre la tabla `PRODUCTOS`, almacenada en **Oracle Autonomous Database**, dentro de **Oracle Cloud Infrastructure (OCI)**. No se usan datos simulados, almacenamiento local del navegador ni otra base de datos.
+El objetivo académico central es demostrar la **conexión real entre un lenguaje de programación y Oracle Database**. Cada acción de la interfaz se convierte en sentencias SQL (`SELECT`, `INSERT`, `UPDATE` o `DELETE`) que se ejecutan sobre el esquema relacional, comenzando por la tabla `PRODUCTOS`, almacenada en **Oracle Autonomous Database**, dentro de **Oracle Cloud Infrastructure (OCI)**. No se usan datos simulados, almacenamiento local del navegador ni otra base de datos.
 
 El proyecto va más allá de una interfaz conectada a una tabla: es una **solución distribuida en tres servicios en la nube**. Cada servicio tiene una responsabilidad única y una frontera de seguridad propia.
 
 ## 1.1 Objetivo general
 
-Desarrollar una aplicación web conectada a Oracle Database que administre el catálogo de productos de una tienda de videojuegos mediante consultas, inserciones, modificaciones y eliminaciones sobre un esquema relacional correcto, desplegada en la nube con Oracle Autonomous Database como base de datos.
+Desarrollar una aplicación web conectada a Oracle Database que administre el catálogo, los clientes, las ventas y las rentas de una tienda de videojuegos mediante consultas, inserciones, modificaciones y eliminaciones sobre un esquema relacional correcto, con operaciones transaccionales que mantengan el inventario consistente, desplegada en la nube con Oracle Autonomous Database como base de datos.
 
 ## 1.2 Objetivos específicos
 
-- Diseñar un esquema relacional normalizado con claves primarias, claves foráneas y restricciones `NOT NULL`, `UNIQUE` y `CHECK`.
+- Diseñar un esquema relacional normalizado de ocho tablas con claves primarias, claves foráneas y restricciones `NOT NULL`, `UNIQUE` y `CHECK`.
+- Registrar ventas y rentas con encabezado y detalle en una sola transacción, conservando el precio histórico de cada renglón.
+- Impedir que dos operaciones simultáneas vendan o renten la misma última unidad.
 - Crear la base de datos en Oracle Cloud con un usuario de aplicación de privilegios mínimos, separado del administrador.
 - Conectar Node.js con Oracle mediante el driver oficial **node-oracledb** en modo Thin, con autenticación mutua TLS (mTLS).
 - Implementar una API REST que ejecute SQL parametrizado y traduzca los errores de Oracle.
@@ -65,6 +67,8 @@ Desarrollar una aplicación web conectada a Oracle Database que administre el ca
 - Verificar con pruebas automatizadas que cada operación modifica los registros en Oracle.
 
 ## 1.3 Cómo leer este manual
+
+**Estado del módulo de ventas y rentas.** El diseño de ocho tablas (capítulos 5 a 8) está definido en `database/06_ventas_rentas.sql` y se validó primero en una base Oracle XE 21c desechable con el catálogo real. El 2026-12-09 se **aplicó en Oracle Cloud** con respaldo previo y verificación (`migracion-ventas-rentas-cloud.txt`). Las pruebas y capturas de los capítulos 4, 11 y 12 se tomaron antes de la migración, con las tres tablas originales. Cada dato del manual indica de qué base proviene.
 
 Cada resultado indica si fue **verificado**, es decir, ejecutado y comprobado contra Oracle real con su archivo de evidencia en `docs/evidencias/`. Ningún resultado, captura ni dato se inventó. Las capturas de pantalla se tomaron automáticamente con Playwright durante las pruebas. Las contraseñas, claves, certificados y el contenido del wallet **no aparecen** en este documento.
 
@@ -84,6 +88,12 @@ Cada resultado indica si fue **verificado**, es decir, ejecutado y comprobado co
 | RF-06 | Mostrar indicadores de inventario calculados por Oracle. |
 | RF-07 | Validar los datos y mostrar mensajes de éxito y de error comprensibles. |
 | RF-08 | Mostrar el estado real de la conexión con la API y con Oracle. |
+| RF-09 | Registrar, consultar, modificar y eliminar clientes; impedir eliminar clientes con operaciones. |
+| RF-10 | Registrar ventas de uno o varios videojuegos con cantidades, subtotales y total. |
+| RF-11 | Registrar rentas por día de uno o varios videojuegos, con fecha límite de devolución. |
+| RF-12 | Registrar devoluciones totales o parciales y cancelar rentas sin devoluciones. |
+| RF-13 | Controlar el inventario por unidades: totales (propias de la tienda) y disponibles. |
+| RF-14 | Mostrar ventas registradas, ingresos por ventas, rentas activas e ingresos por rentas. |
 
 ## 2.2 Requerimientos no funcionales
 
@@ -116,7 +126,7 @@ Cada resultado indica si fue **verificado**, es decir, ejecutado y comprobado co
 |---|---|
 | Node.js | 24.x (con nvm). Ambos `package.json` lo fijan en `engines` |
 | Oracle Cloud | Autonomous Database y su wallet descargado (capítulo 4) |
-| Docker | Solo para la base local de desarrollo (capítulo 13) |
+| Docker | Solo para la base local de desarrollo (capítulo 14) |
 | Sistema operativo | Linux, macOS o Windows. El desarrollo se hizo en Linux |
 
 # 3. Arquitectura del sistema
@@ -487,22 +497,47 @@ Antes de escribir, la prueba exige que la API informe el entorno `cloud` y el us
 
 # 5. Diseño de la base de datos
 
-## 5.1 Análisis y normalización
+> **Estado (2026-12-09).** Este capítulo y los capítulos 6 a 8 describen el **diseño definitivo de ocho tablas**: los scripts `database/01` a `03` (catálogo) más la migración `database/06_ventas_rentas.sql`. La migración se probó primero en una base Oracle XE 21c desechable con el catálogo real y el 2026-12-09 se **aplicó en Oracle Cloud** (capítulo 15): las 23 restricciones originales (sección 4.12) pasaron a 80, y los 19 productos existentes conservaron todos sus valores.
 
-Una primera propuesta guardaba la plataforma y la categoría como texto dentro de `PRODUCTOS`. Eso viola la **tercera forma normal (3FN)**: el nombre de una categoría depende de la categoría, no del producto. Además permitiría inconsistencias como «PS5», «Ps5» y «PlayStation 5» para la misma consola.
+## 5.1 Descripción del negocio
 
-Por eso el esquema separa dos tablas de catálogo:
+NEXUS GAMES es una tienda de videojuegos físicos que **vende** y **renta** juegos a clientes registrados.
 
-- **CATEGORIAS:** género del videojuego (Accion, RPG, Shooter...).
-- **PLATAFORMAS:** consola o sistema (PlayStation 5, Xbox Series X|S, Nintendo Switch 2, PC).
-- **PRODUCTOS:** tabla principal. Cada registro es un **SKU**, es decir, un videojuego en una plataforma concreta, porque la versión de PS5 y la de PC tienen precio y existencias distintos.
+- **Catálogo.** Cada producto es un **SKU**: un videojuego en una plataforma concreta. La versión de PS5 y la de PC son productos distintos, con precio y unidades propios.
+- **Clientes.** Toda venta y toda renta pertenece a un cliente registrado, identificado por un teléfono único.
+- **Ventas.** El cliente compra una o varias unidades de uno o varios juegos. Las unidades vendidas dejan de pertenecer a la tienda.
+- **Rentas por día.** El cliente se lleva unidades durante un número de días y paga por día. Las unidades siguen siendo de la tienda y deben volver.
+- **Devoluciones.** Cuando el cliente regresa unidades rentadas, vuelven a estar disponibles. Puede devolverlas todas juntas o en partes.
 
-## 5.2 Modelo entidad-relación
+El inventario se controla por **unidades físicas** con dos cantidades por producto: `STOCK_TOTAL`, las unidades que pertenecen a la tienda, y `STOCK`, las unidades que están en el mostrador, disponibles para vender o rentar. La diferencia entre ambas son las unidades rentadas.
 
-<pre class="mermaid">
+## 5.2 Análisis y normalización
+
+Una primera propuesta guardaba la plataforma y la categoría como texto dentro de `PRODUCTOS`. Eso viola la **tercera forma normal (3FN)**: el nombre de una categoría depende de la categoría, no del producto. Además permitiría inconsistencias como «PS5», «Ps5» y «PlayStation 5» para la misma consola. Por eso existen las tablas de catálogo **CATEGORIAS** y **PLATAFORMAS**.
+
+Las ventas y las rentas siguen el patrón **encabezado–detalle**:
+
+- **1FN.** Una venta puede incluir varios juegos. Guardarlos en columnas repetidas (`PRODUCTO1`, `PRODUCTO2`...) o en una lista dentro de una celda viola la primera forma normal. Cada juego vendido es una fila de `DETALLE_VENTAS`.
+- **2FN.** En el detalle, la cantidad y el precio dependen de la clave completa (venta y producto), no de una sola de sus partes. Los datos que dependen solo de la venta (cliente, fecha, total) están en el encabezado `VENTAS`.
+- **3FN.** El nombre y el teléfono del cliente dependen del cliente, no de la venta: están en `CLIENTES` y la venta solo guarda `ID_CLIENTE`.
+- **Precio histórico.** `PRECIO_UNITARIO` en el detalle no es una copia redundante de `PRODUCTOS.PRECIO`: registra el precio **al momento de la operación**, que debe conservarse aunque el precio del catálogo cambie después. Lo mismo ocurre con `PRECIO_DIA` y `DIAS` en `DETALLE_RENTAS`.
+
+La relación entre ventas y productos es de **muchos a muchos** (una venta incluye varios productos y un producto aparece en muchas ventas). La tabla `DETALLE_VENTAS` la descompone en dos relaciones uno a muchos; `DETALLE_RENTAS` hace lo mismo con las rentas.
+
+<div class="salto"></div>
+
+## 5.3 Modelo entidad-relación
+
+<pre class="mermaid er">
 erDiagram
     CATEGORIAS ||--o{ PRODUCTOS : "clasifica"
-    PLATAFORMAS ||--o{ PRODUCTOS : "se publica en"
+    PLATAFORMAS ||--o{ PRODUCTOS : "corre en"
+    CLIENTES ||--o{ VENTAS : "realiza"
+    CLIENTES ||--o{ RENTAS : "realiza"
+    VENTAS ||--|{ DETALLE_VENTAS : "contiene"
+    RENTAS ||--|{ DETALLE_RENTAS : "contiene"
+    PRODUCTOS ||--o{ DETALLE_VENTAS : "se vende en"
+    PRODUCTOS ||--o{ DETALLE_RENTAS : "se renta en"
     CATEGORIAS {
         NUMBER ID_CATEGORIA PK
         VARCHAR2 NOMBRE UK
@@ -519,36 +554,113 @@ erDiagram
         VARCHAR2 NOMBRE
         NUMBER ID_CATEGORIA FK
         NUMBER ID_PLATAFORMA FK
-        NUMBER PRECIO
-        NUMBER STOCK
+        NUMBER PRECIO "venta"
+        NUMBER PRECIO_RENTA_DIA "renta por dia"
+        NUMBER STOCK "disponibles"
+        NUMBER STOCK_TOTAL "fisicas"
         NUMBER STOCK_MINIMO
         DATE FECHA_REGISTRO
     }
+    CLIENTES {
+        NUMBER ID_CLIENTE PK
+        VARCHAR2 NOMBRE
+        VARCHAR2 TELEFONO UK
+        VARCHAR2 EMAIL UK
+        DATE FECHA_REGISTRO
+    }
+    VENTAS {
+        NUMBER ID_VENTA PK
+        NUMBER ID_CLIENTE FK
+        VARCHAR2 CLAVE_OPERACION UK
+        DATE FECHA_VENTA
+        NUMBER TOTAL
+    }
+    DETALLE_VENTAS {
+        NUMBER ID_VENTA PK, FK
+        NUMBER ID_PRODUCTO PK, FK
+        NUMBER CANTIDAD
+        NUMBER PRECIO_UNITARIO "historico"
+        NUMBER SUBTOTAL "virtual"
+    }
+    RENTAS {
+        NUMBER ID_RENTA PK
+        NUMBER ID_CLIENTE FK
+        VARCHAR2 CLAVE_OPERACION UK
+        DATE FECHA_RENTA
+        NUMBER DIAS
+        DATE FECHA_LIMITE "virtual"
+        VARCHAR2 ESTADO
+        NUMBER TOTAL
+        NUMBER RECARGO
+        DATE FECHA_CIERRE
+    }
+    DETALLE_RENTAS {
+        NUMBER ID_RENTA PK, FK
+        NUMBER ID_PRODUCTO PK, FK
+        NUMBER CANTIDAD
+        NUMBER PRECIO_DIA "historico"
+        NUMBER DIAS "cobrados"
+        NUMBER SUBTOTAL "virtual"
+        NUMBER CANTIDAD_DEVUELTA
+    }
 </pre>
-<p class="fig" id="f-er">Modelo entidad-relación del esquema NEXUS_APP.</p>
+<p class="fig" id="f-er">Modelo entidad-relación de las ocho tablas del esquema NEXUS_APP (diseño definitivo). PK: clave primaria; FK: clave foránea; UK: valor único.</p>
 
-## 5.3 Modelo relacional
+## 5.4 Modelo relacional
+
+Las claves primarias van subrayadas y las foráneas en cursiva.
 
 - **CATEGORIAS** (<u>ID_CATEGORIA</u>, NOMBRE, DESCRIPCION)
 - **PLATAFORMAS** (<u>ID_PLATAFORMA</u>, NOMBRE, FABRICANTE)
-- **PRODUCTOS** (<u>ID_PRODUCTO</u>, SKU, NOMBRE, *ID_CATEGORIA*, *ID_PLATAFORMA*, PRECIO, STOCK, STOCK_MINIMO, FECHA_REGISTRO)
-  - *ID_CATEGORIA* → CATEGORIAS(ID_CATEGORIA)
-  - *ID_PLATAFORMA* → PLATAFORMAS(ID_PLATAFORMA)
+- **PRODUCTOS** (<u>ID_PRODUCTO</u>, SKU, NOMBRE, *ID_CATEGORIA*, *ID_PLATAFORMA*, PRECIO, PRECIO_RENTA_DIA, STOCK, STOCK_TOTAL, STOCK_MINIMO, FECHA_REGISTRO)
+- **CLIENTES** (<u>ID_CLIENTE</u>, NOMBRE, TELEFONO, EMAIL, FECHA_REGISTRO)
+- **VENTAS** (<u>ID_VENTA</u>, *ID_CLIENTE*, CLAVE_OPERACION, FECHA_VENTA, TOTAL)
+- **DETALLE_VENTAS** (<u>*ID_VENTA*, *ID_PRODUCTO*</u>, CANTIDAD, PRECIO_UNITARIO, SUBTOTAL)
+- **RENTAS** (<u>ID_RENTA</u>, *ID_CLIENTE*, CLAVE_OPERACION, FECHA_RENTA, DIAS, FECHA_LIMITE, ESTADO, TOTAL, RECARGO, FECHA_CIERRE)
+- **DETALLE_RENTAS** (<u>*ID_RENTA*, *ID_PRODUCTO*</u>, CANTIDAD, PRECIO_DIA, DIAS, SUBTOTAL, CANTIDAD_DEVUELTA)
 
-## 5.4 Relaciones
+## 5.5 Relaciones
 
-<p class="tab" id="t-rel">Relaciones entre las tablas.</p>
+<p class="tab" id="t-rel">Relaciones uno a muchos del esquema.</p>
 
-| Relación | Cardinalidad | Clave foránea | Al borrar el registro padre |
+| Padre → hijo | Cardinalidad | Clave foránea | Al borrar el registro padre |
 |---|---|---|---|
-| CATEGORIAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_CATEGORIA` | Se rechaza con `ORA-02292` si tiene productos (sin `ON DELETE CASCADE`) |
-| PLATAFORMAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_PLATAFORMA` | Se rechaza con `ORA-02292` si tiene productos |
+| CATEGORIAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_CATEGORIA` | Se rechaza con `ORA-02292` si tiene productos |
+| PLATAFORMAS → PRODUCTOS | 1:N | `FK_PRODUCTOS_PLATAFORMA` | Se rechaza si tiene productos |
+| CLIENTES → VENTAS | 1:N | `FK_VENTAS_CLIENTE` | Se rechaza si el cliente tiene ventas |
+| CLIENTES → RENTAS | 1:N | `FK_RENTAS_CLIENTE` | Se rechaza si el cliente tiene rentas |
+| VENTAS → DETALLE_VENTAS | 1:N (al menos 1) | `FK_DET_VENTAS_VENTA` | Las ventas no se borran: son historial |
+| RENTAS → DETALLE_RENTAS | 1:N (al menos 1) | `FK_DET_RENTAS_RENTA` | Las rentas no se borran: son historial |
+| PRODUCTOS → DETALLE_VENTAS | 1:N | `FK_DET_VENTAS_PRODUCTO` | Se rechaza si el producto se vendió |
+| PRODUCTOS → DETALLE_RENTAS | 1:N | `FK_DET_RENTAS_PRODUCTO` | Se rechaza si el producto se rentó |
 
-Una categoría clasifica a muchos productos y una plataforma tiene muchos productos. Cada producto pertenece exactamente a una categoría y a una plataforma: las dos columnas son `NOT NULL`.
+Ninguna clave foránea tiene `ON DELETE CASCADE`: borrar un cliente o un producto nunca puede eliminar en cascada el historial de operaciones. Que cada encabezado tenga **al menos un renglón** no se puede expresar con una clave foránea; lo garantiza la transacción, que confirma el encabezado y sus renglones juntos o no confirma nada (sección 8.3).
+
+## 5.6 Decisiones de diseño
+
+<p class="tab" id="t-equiv">Conceptos del negocio y cómo los representa el esquema.</p>
+
+| Concepto | Representación en el esquema | Motivo |
+|---|---|---|
+| Precio de venta | `PRODUCTOS.PRECIO` (columna existente) | El esquema ya lo definía como precio de venta en MXN |
+| Unidades disponibles | `PRODUCTOS.STOCK` (columna existente) | Su comentario ya decía «existencias disponibles»; renombrarla rompería la API, las pruebas y las evidencias entregadas |
+| Unidades físicas | `PRODUCTOS.STOCK_TOTAL` (nueva) | Se inicializa con `STOCK`, porque antes de la migración no hay rentas |
+| Nombre y apellidos del cliente | `CLIENTES.NOMBRE` (nombre completo) | Una sola columna basta para identificar y buscar al cliente |
+| Correo del cliente | `CLIENTES.EMAIL` (opcional, único) | |
+| Identificador del renglón | Clave primaria compuesta (`ID_VENTA`, `ID_PRODUCTO`) | Garantiza que un producto aparezca una sola vez por operación sin una secuencia adicional |
+| Estado de la venta | No existe | Las ventas no se cancelan en este alcance: se conservan como historial |
+| Fecha prevista de devolución | `RENTAS.FECHA_LIMITE` (columna virtual) | Oracle la calcula desde `FECHA_RENTA` y `DIAS`; no puede quedar descuadrada |
+| Fecha real de devolución | `RENTAS.FECHA_CIERRE` | Fecha en que se devolvió la última unidad, o fecha de cancelación |
+| Días de renta cobrados | `DETALLE_RENTAS.DIAS` | Valor histórico de cada renglón |
+| Subtotal | Columnas virtuales `SUBTOTAL` | Oracle las calcula; no se pueden escribir ni descuadrar (`ORA-54013`) |
+| Solicitud repetida | `CLAVE_OPERACION` única en `VENTAS` y `RENTAS` | Un doble clic o un reintento de red no registra la operación dos veces |
+| Fechas locales | `CAST(SYSTIMESTAMP AT TIME ZONE 'America/Monterrey' AS DATE)` | Autonomous Database usa UTC; así «hoy» coincide con la tienda en Saltillo |
 
 # 6. Tablas, restricciones e índices
 
 ## 6.1 Diccionario de datos
+
+Las tablas CATEGORIAS y PLATAFORMAS no cambian. PRODUCTOS conserva todas sus columnas y suma dos. Las cinco tablas restantes son nuevas.
 
 <p class="tab" id="t-dic-cat">Diccionario de datos de la tabla CATEGORIAS.</p>
 
@@ -575,38 +687,123 @@ Una categoría clasifica a muchos productos y una plataforma tiene muchos produc
 | NOMBRE | VARCHAR2(120) | No | | Título del videojuego |
 | ID_CATEGORIA | NUMBER(10) | No | FK `FK_PRODUCTOS_CATEGORIA` | Categoría |
 | ID_PLATAFORMA | NUMBER(10) | No | FK `FK_PRODUCTOS_PLATAFORMA` | Plataforma |
-| PRECIO | NUMBER(10,2) | No | CHECK `PRECIO >= 0` | Precio de venta en MXN |
-| STOCK | NUMBER(8) | No | CHECK `STOCK >= 0`; DEFAULT 0 | Existencias disponibles |
-| STOCK_MINIMO | NUMBER(8) | No | CHECK `STOCK_MINIMO >= 0`; DEFAULT 5 | Umbral de alerta |
+| PRECIO | NUMBER(10,2) | No | CHECK `PRECIO >= 0` | **Precio de venta** por unidad, en MXN |
+| PRECIO_RENTA_DIA | NUMBER(10,2) | Sí | CHECK `PRECIO_RENTA_DIA > 0` | **Precio de renta por día**; `NULL` = el producto no se renta. *Nueva* |
+| STOCK | NUMBER(8) | No | CHECK `STOCK >= 0`; CHECK `STOCK <= STOCK_TOTAL`; DEFAULT 0 | **Unidades disponibles** para vender o rentar |
+| STOCK_TOTAL | NUMBER(8) | No | CHECK `STOCK_TOTAL >= 0` | **Unidades físicas** de la tienda, incluidas las rentadas. *Nueva* |
+| STOCK_MINIMO | NUMBER(8) | No | CHECK `STOCK_MINIMO >= 0`; DEFAULT 5 | Umbral de alerta de reabastecimiento |
 | FECHA_REGISTRO | DATE | No | DEFAULT `SYSDATE` | Fecha de alta |
+
+<p class="tab" id="t-dic-cli">Diccionario de datos de la tabla CLIENTES.</p>
+
+| Columna | Tipo | Nulo | Restricción | Descripción |
+|---|---|---|---|---|
+| ID_CLIENTE | NUMBER(10) | No | PK `PK_CLIENTES` | Identificador (secuencia `SEQ_CLIENTES`) |
+| NOMBRE | VARCHAR2(120) | No | CHECK al menos 2 caracteres | Nombre completo del cliente |
+| TELEFONO | VARCHAR2(10) | No | UNIQUE `UQ_CLIENTES_TELEFONO`; CHECK 10 dígitos | Teléfono de contacto; identifica al cliente |
+| EMAIL | VARCHAR2(120) | Sí | UNIQUE `UQ_CLIENTES_EMAIL`; CHECK formato y minúsculas | Correo electrónico (opcional) |
+| FECHA_REGISTRO | DATE | No | DEFAULT hora local de Saltillo | Fecha de alta |
+
+<p class="tab" id="t-dic-ven">Diccionario de datos de la tabla VENTAS (encabezado).</p>
+
+| Columna | Tipo | Nulo | Restricción | Descripción |
+|---|---|---|---|---|
+| ID_VENTA | NUMBER(10) | No | PK `PK_VENTAS` | Identificador (secuencia `SEQ_VENTAS`) |
+| ID_CLIENTE | NUMBER(10) | No | FK `FK_VENTAS_CLIENTE` | Cliente que compra |
+| CLAVE_OPERACION | VARCHAR2(36) | No | UNIQUE `UQ_VENTAS_CLAVE`; CHECK formato UUID | Identificador de la solicitud; evita duplicar la venta |
+| FECHA_VENTA | DATE | No | DEFAULT hora local de Saltillo | Fecha y hora de la venta |
+| TOTAL | NUMBER(12,2) | No | CHECK `TOTAL >= 0`; DEFAULT 0 | Suma de los subtotales de sus renglones |
+
+<p class="tab" id="t-dic-dven">Diccionario de datos de la tabla DETALLE_VENTAS.</p>
+
+| Columna | Tipo | Nulo | Restricción | Descripción |
+|---|---|---|---|---|
+| ID_VENTA | NUMBER(10) | No | PK compuesta `PK_DETALLE_VENTAS`; FK `FK_DET_VENTAS_VENTA` | Venta a la que pertenece |
+| ID_PRODUCTO | NUMBER(10) | No | PK compuesta; FK `FK_DET_VENTAS_PRODUCTO` | Producto vendido |
+| CANTIDAD | NUMBER(5) | No | CHECK `CANTIDAD > 0` | Unidades vendidas |
+| PRECIO_UNITARIO | NUMBER(10,2) | No | CHECK `PRECIO_UNITARIO >= 0` | Precio de venta vigente al registrar (histórico) |
+| SUBTOTAL | NUMBER(12,2) | | Columna virtual | `CANTIDAD × PRECIO_UNITARIO` |
+
+<p class="tab" id="t-dic-ren">Diccionario de datos de la tabla RENTAS (encabezado).</p>
+
+| Columna | Tipo | Nulo | Restricción | Descripción |
+|---|---|---|---|---|
+| ID_RENTA | NUMBER(10) | No | PK `PK_RENTAS` | Identificador (secuencia `SEQ_RENTAS`) |
+| ID_CLIENTE | NUMBER(10) | No | FK `FK_RENTAS_CLIENTE` | Cliente que renta |
+| CLAVE_OPERACION | VARCHAR2(36) | No | UNIQUE `UQ_RENTAS_CLAVE`; CHECK formato UUID | Identificador de la solicitud; evita duplicar la renta |
+| FECHA_RENTA | DATE | No | DEFAULT hora local de Saltillo | Día de inicio (cuenta como primer día) |
+| DIAS | NUMBER(3) | No | CHECK `DIAS BETWEEN 1 AND 30` | Días contratados |
+| FECHA_LIMITE | DATE | | Columna virtual `TRUNC(FECHA_RENTA) + DIAS` | Fecha prevista de devolución |
+| ESTADO | VARCHAR2(10) | No | CHECK `IN ('ACTIVA','DEVUELTA','CANCELADA')`; DEFAULT `'ACTIVA'` | Situación de la renta |
+| TOTAL | NUMBER(12,2) | No | CHECK `TOTAL >= 0`; DEFAULT 0 | Importe de los días contratados |
+| RECARGO | NUMBER(12,2) | No | CHECK `RECARGO >= 0`; 0 si está cancelada; DEFAULT 0 | Cobro por días de atraso |
+| FECHA_CIERRE | DATE | Sí | CHECK: nula si `ACTIVA`; obligatoria si `DEVUELTA` o `CANCELADA` | Fecha real de devolución total o de cancelación |
+
+<p class="tab" id="t-dic-dren">Diccionario de datos de la tabla DETALLE_RENTAS.</p>
+
+| Columna | Tipo | Nulo | Restricción | Descripción |
+|---|---|---|---|---|
+| ID_RENTA | NUMBER(10) | No | PK compuesta `PK_DETALLE_RENTAS`; FK `FK_DET_RENTAS_RENTA` | Renta a la que pertenece |
+| ID_PRODUCTO | NUMBER(10) | No | PK compuesta; FK `FK_DET_RENTAS_PRODUCTO` | Producto rentado |
+| CANTIDAD | NUMBER(3) | No | CHECK `CANTIDAD > 0` | Unidades rentadas |
+| PRECIO_DIA | NUMBER(10,2) | No | CHECK `PRECIO_DIA > 0` | Precio por día vigente al registrar (histórico) |
+| DIAS | NUMBER(3) | No | CHECK `DIAS BETWEEN 1 AND 30` | Días cobrados |
+| SUBTOTAL | NUMBER(12,2) | | Columna virtual | `CANTIDAD × PRECIO_DIA × DIAS` |
+| CANTIDAD_DEVUELTA | NUMBER(3) | No | CHECK `BETWEEN 0 AND CANTIDAD`; DEFAULT 0 | Unidades ya devueltas; impide devolver de más |
 
 ## 6.2 Restricciones
 
-<p class="tab" id="t-restr">Restricciones del esquema, verificadas en Oracle Cloud.</p>
+<p class="tab" id="t-restr">Restricciones: esquema actual en Oracle Cloud y diseño definitivo.</p>
 
-| Tipo | Cantidad | Detalle |
-|---|---:|---|
-| PRIMARY KEY | 3 | `PK_CATEGORIAS`, `PK_PLATAFORMAS`, `PK_PRODUCTOS` |
-| UNIQUE | 3 | `UQ_CATEGORIAS_NOMBRE`, `UQ_PLATAFORMAS_NOMBRE`, `UQ_PRODUCTOS_SKU` |
-| NOT NULL | 11 | Con nombre propio (`NN_*`) en todas las columnas obligatorias |
-| CHECK | 4 | `CK_PRODUCTOS_PRECIO` (≥ 0), `CK_PRODUCTOS_STOCK` (≥ 0), `CK_PRODUCTOS_STOCK_MIN` (≥ 0), `CK_PRODUCTOS_SKU_FORMATO` (`REGEXP_LIKE`) |
-| FOREIGN KEY | 2 | `FK_PRODUCTOS_CATEGORIA`, `FK_PRODUCTOS_PLATAFORMA` |
-| **Total** | **23** | Todas habilitadas y validadas |
+| Tipo | Oracle Cloud hoy (3 tablas) | Diseño definitivo (8 tablas) | Detalle de lo nuevo |
+|---|---:|---:|---|
+| PRIMARY KEY | 3 | 8 | `PK_CLIENTES`, `PK_VENTAS`, `PK_RENTAS` y las compuestas `PK_DETALLE_VENTAS`, `PK_DETALLE_RENTAS` |
+| UNIQUE | 3 | 7 | `UQ_CLIENTES_TELEFONO`, `UQ_CLIENTES_EMAIL`, `UQ_VENTAS_CLAVE`, `UQ_RENTAS_CLAVE` |
+| NOT NULL | 11 | 32 | Con nombre propio (`NN_*`) en las columnas obligatorias |
+| CHECK | 4 | 25 | Ver [[t-check]] |
+| FOREIGN KEY | 2 | 8 | Ver [[t-rel]] |
+| **Total** | **23** | **80** | Todas `ENABLED` y `VALIDATED` en la base de validación |
+
+Las cifras de Oracle Cloud se consultaron en la nube (sección 4.12). Las del diseño definitivo provienen del diccionario de datos de la base de validación después de ejecutar la migración.
+
+<p class="tab" id="t-check">Restricciones CHECK del diseño definitivo.</p>
+
+| Tabla | Restricción | Condición |
+|---|---|---|
+| PRODUCTOS | `CK_PRODUCTOS_PRECIO`, `CK_PRODUCTOS_STOCK`, `CK_PRODUCTOS_STOCK_MIN` | `PRECIO`, `STOCK` y `STOCK_MINIMO` ≥ 0 |
+| PRODUCTOS | `CK_PRODUCTOS_SKU_FORMATO` | `REGEXP_LIKE(SKU, '^[A-Z0-9-]{4,20}$')` |
+| PRODUCTOS | `CK_PRODUCTOS_STOCK_TOTAL` | `STOCK_TOTAL >= 0` |
+| PRODUCTOS | `CK_PRODUCTOS_DISPONIBLE` | `STOCK <= STOCK_TOTAL` |
+| PRODUCTOS | `CK_PRODUCTOS_PRECIO_RENTA` | `PRECIO_RENTA_DIA > 0` (si tiene valor) |
+| CLIENTES | `CK_CLIENTES_NOMBRE`, `CK_CLIENTES_TELEFONO`, `CK_CLIENTES_EMAIL` | Nombre de 2+ caracteres; teléfono de 10 dígitos; correo en minúsculas con formato válido |
+| VENTAS | `CK_VENTAS_TOTAL`, `CK_VENTAS_CLAVE` | `TOTAL >= 0`; clave con formato UUID |
+| DETALLE_VENTAS | `CK_DET_VENTAS_CANTIDAD`, `CK_DET_VENTAS_PRECIO` | `CANTIDAD > 0`; `PRECIO_UNITARIO >= 0` |
+| RENTAS | `CK_RENTAS_CLAVE`, `CK_RENTAS_DIAS`, `CK_RENTAS_ESTADO` | Formato UUID; de 1 a 30 días; estado válido |
+| RENTAS | `CK_RENTAS_TOTAL`, `CK_RENTAS_RECARGO` | Importes ≥ 0 |
+| RENTAS | `CK_RENTAS_CIERRE` | `ACTIVA` sin fecha de cierre; `DEVUELTA` o `CANCELADA` con fecha de cierre ≥ fecha de renta |
+| RENTAS | `CK_RENTAS_CANCELADA` | Una renta cancelada no tiene recargo |
+| DETALLE_RENTAS | `CK_DET_RENTAS_CANTIDAD`, `CK_DET_RENTAS_PRECIO`, `CK_DET_RENTAS_DIAS` | `CANTIDAD > 0`; `PRECIO_DIA > 0`; de 1 a 30 días |
+| DETALLE_RENTAS | `CK_DET_RENTAS_DEVUELTA` | `CANTIDAD_DEVUELTA BETWEEN 0 AND CANTIDAD` |
 
 ## 6.3 Índices
 
-<p class="tab" id="t-idx">Índices del esquema.</p>
+<p class="tab" id="t-idx">Índices del diseño definitivo (23).</p>
 
-| Índice | Tabla | Tipo | Origen |
+| Índices | Tablas | Tipo | Origen |
 |---|---|---|---|
-| `PK_CATEGORIAS`, `PK_PLATAFORMAS`, `PK_PRODUCTOS` | Cada tabla | Único | Creados por Oracle para las claves primarias |
-| `UQ_CATEGORIAS_NOMBRE`, `UQ_PLATAFORMAS_NOMBRE`, `UQ_PRODUCTOS_SKU` | Cada tabla | Único | Creados por Oracle para las restricciones UNIQUE |
-| `IX_PRODUCTOS_CATEGORIA` | PRODUCTOS | No único | Creado a mano sobre la clave foránea |
-| `IX_PRODUCTOS_PLATAFORMA` | PRODUCTOS | No único | Creado a mano sobre la clave foránea |
+| `PK_*` (8) | Todas | Único | Creados por Oracle para las claves primarias |
+| `UQ_*` (7) | CATEGORIAS, PLATAFORMAS, PRODUCTOS, CLIENTES (2), VENTAS, RENTAS | Único | Creados por Oracle para las restricciones UNIQUE |
+| `IX_PRODUCTOS_CATEGORIA`, `IX_PRODUCTOS_PLATAFORMA` | PRODUCTOS | No único | Claves foráneas del catálogo |
+| `IX_VENTAS_CLIENTE`, `IX_RENTAS_CLIENTE` | VENTAS, RENTAS | No único | Claves foráneas hacia CLIENTES |
+| `IX_DET_VENTAS_PRODUCTO`, `IX_DET_RENTAS_PRODUCTO` | Detalles | No único | Claves foráneas hacia PRODUCTOS |
+| `IX_VENTAS_FECHA` | VENTAS | No único | Historial ordenado por fecha |
+| `IX_RENTAS_ESTADO` (`ESTADO`, `FECHA_RENTA`) | RENTAS | No único | Listado de rentas activas y vencidas |
 
-Oracle no indexa automáticamente las claves foráneas. Los dos índices manuales aceleran los `JOIN` del catálogo y evitan bloqueos de tabla completa al modificar las tablas padre.
+Oracle no indexa automáticamente las claves foráneas. Sin estos índices, borrar o modificar un registro padre obliga a revisar la tabla hija completa y a bloquearla. En las claves compuestas de los detalles, la primera columna (`ID_VENTA` o `ID_RENTA`) ya queda cubierta por el índice de la clave primaria.
 
-## 6.4 Definición de la tabla principal
+## 6.4 Definición de las tablas
+
+La tabla principal se crea con `01_create_tables.sql`:
 
 ```sql
 CREATE TABLE PRODUCTOS (
@@ -629,8 +826,43 @@ CREATE TABLE PRODUCTOS (
     CONSTRAINT FK_PRODUCTOS_PLATAFORMA  FOREIGN KEY (ID_PLATAFORMA)
         REFERENCES PLATAFORMAS (ID_PLATAFORMA)
 );
-CREATE INDEX IX_PRODUCTOS_CATEGORIA  ON PRODUCTOS (ID_CATEGORIA);
-CREATE INDEX IX_PRODUCTOS_PLATAFORMA ON PRODUCTOS (ID_PLATAFORMA);
+```
+
+La migración `06_ventas_rentas.sql` amplía `PRODUCTOS` sin borrar ni renombrar columnas. Primero agrega las columnas sin restricción, copia `STOCK` en `STOCK_TOTAL` y después exige el valor:
+
+```sql
+ALTER TABLE PRODUCTOS ADD (STOCK_TOTAL NUMBER(8), PRECIO_RENTA_DIA NUMBER(10,2));
+UPDATE PRODUCTOS SET STOCK_TOTAL = STOCK WHERE STOCK_TOTAL IS NULL;
+COMMIT;
+ALTER TABLE PRODUCTOS MODIFY (STOCK_TOTAL CONSTRAINT NN_PRODUCTOS_STOCK_TOTAL NOT NULL);
+ALTER TABLE PRODUCTOS ADD (
+    CONSTRAINT CK_PRODUCTOS_STOCK_TOTAL  CHECK (STOCK_TOTAL >= 0),
+    CONSTRAINT CK_PRODUCTOS_DISPONIBLE   CHECK (STOCK <= STOCK_TOTAL),
+    CONSTRAINT CK_PRODUCTOS_PRECIO_RENTA CHECK (PRECIO_RENTA_DIA > 0)
+);
+```
+
+Un detalle de renta muestra la clave compuesta, la columna virtual y el control de unidades devueltas:
+
+```sql
+CREATE TABLE DETALLE_RENTAS (
+    ID_RENTA           NUMBER(10),
+    ID_PRODUCTO        NUMBER(10),
+    CANTIDAD           NUMBER(3)     CONSTRAINT NN_DET_RENTAS_CANTIDAD NOT NULL,
+    PRECIO_DIA         NUMBER(10,2)  CONSTRAINT NN_DET_RENTAS_PRECIO NOT NULL,
+    DIAS               NUMBER(3)     CONSTRAINT NN_DET_RENTAS_DIAS NOT NULL,
+    SUBTOTAL           NUMBER(12,2)  GENERATED ALWAYS AS (CANTIDAD * PRECIO_DIA * DIAS) VIRTUAL,
+    CANTIDAD_DEVUELTA  NUMBER(3)     DEFAULT 0 CONSTRAINT NN_DET_RENTAS_DEVUELTA NOT NULL,
+    CONSTRAINT PK_DETALLE_RENTAS      PRIMARY KEY (ID_RENTA, ID_PRODUCTO),
+    CONSTRAINT CK_DET_RENTAS_CANTIDAD CHECK (CANTIDAD > 0),
+    CONSTRAINT CK_DET_RENTAS_PRECIO   CHECK (PRECIO_DIA > 0),
+    CONSTRAINT CK_DET_RENTAS_DIAS     CHECK (DIAS BETWEEN 1 AND 30),
+    CONSTRAINT CK_DET_RENTAS_DEVUELTA CHECK (CANTIDAD_DEVUELTA BETWEEN 0 AND CANTIDAD),
+    CONSTRAINT FK_DET_RENTAS_RENTA    FOREIGN KEY (ID_RENTA)
+        REFERENCES RENTAS (ID_RENTA),
+    CONSTRAINT FK_DET_RENTAS_PRODUCTO FOREIGN KEY (ID_PRODUCTO)
+        REFERENCES PRODUCTOS (ID_PRODUCTO)
+);
 ```
 
 ## 6.5 Scripts SQL
@@ -640,18 +872,20 @@ CREATE INDEX IX_PRODUCTOS_PLATAFORMA ON PRODUCTOS (ID_PLATAFORMA);
 | Archivo | Contenido |
 |---|---|
 | `database/00_create_user.sql` | Usuario de aplicación para una instalación local manual |
-| `database/01_create_tables.sql` | `CREATE TABLE` de las 3 tablas, restricciones, índices y comentarios |
+| `database/01_create_tables.sql` | `CREATE TABLE` de CATEGORIAS, PLATAFORMAS y PRODUCTOS, con restricciones, índices y comentarios |
 | `database/02_sequences.sql` | Secuencias y triggers que asignan las claves primarias |
 | `database/03_seed_data.sql` | Datos iniciales: 7 categorías, 4 plataformas y el catálogo |
 | `database/04_validation_queries.sql` | Consultas de verificación al diccionario de datos |
 | `database/05_catalogo_real.sql` | Pasa una base con la carga anterior al catálogo de 18 videojuegos (solo UPDATE e INSERT condicionales) |
+| `database/06_ventas_rentas.sql` | **Migración de ventas y rentas:** amplía PRODUCTOS y crea las 5 tablas nuevas con sus secuencias, triggers e índices. Sin `DROP`, `TRUNCATE` ni `DELETE` |
+| `database/07_precios_renta.sql` | Precio de renta demostrativo (5 % del precio de venta, redondeado) para los 18 juegos del catálogo, identificados por SKU. Solo toca filas sin precio de renta |
 | `database/reset_schema.sql` | Elimina los objetos para recrear el esquema local desde cero |
 | `database/cloud/00_create_app_user.sql` | Crea `NEXUS_APP` en Autonomous Database |
 | `database/cloud/01_create_schema.sql` | Crea el esquema en la nube reutilizando 01 y 02 |
 
 # 7. Secuencias y triggers
 
-Cada tabla obtiene su clave primaria de una **secuencia** (`START WITH 1`, `NOCACHE`). Un **trigger** `BEFORE INSERT` asigna el siguiente valor cuando el `INSERT` no trae ID:
+Cada tabla con clave simple obtiene su clave primaria de una **secuencia** (`START WITH 1`, `NOCACHE`). Un **trigger** `BEFORE INSERT` asigna el siguiente valor cuando el `INSERT` no trae ID:
 
 ```sql
 CREATE SEQUENCE SEQ_PRODUCTOS START WITH 1 INCREMENT BY 1 NOCACHE;
@@ -666,21 +900,236 @@ END;
 /
 ```
 
-<p class="tab" id="t-seq">Secuencias y triggers, verificados en Oracle Cloud.</p>
+<p class="tab" id="t-seq">Secuencias y triggers del diseño definitivo.</p>
 
-| Secuencia | Trigger | Tipo y evento | Estado |
+| Secuencia | Trigger | Tipo y evento | Dónde está activo |
 |---|---|---|---|
-| `SEQ_CATEGORIAS` | `TRG_CATEGORIAS_ID` | BEFORE EACH ROW · INSERT | ENABLED |
-| `SEQ_PLATAFORMAS` | `TRG_PLATAFORMAS_ID` | BEFORE EACH ROW · INSERT | ENABLED |
-| `SEQ_PRODUCTOS` | `TRG_PRODUCTOS_ID` | BEFORE EACH ROW · INSERT | ENABLED |
+| `SEQ_CATEGORIAS` | `TRG_CATEGORIAS_ID` | BEFORE EACH ROW · INSERT | Oracle Cloud (verificado) y base de validación |
+| `SEQ_PLATAFORMAS` | `TRG_PLATAFORMAS_ID` | BEFORE EACH ROW · INSERT | Oracle Cloud (verificado) y base de validación |
+| `SEQ_PRODUCTOS` | `TRG_PRODUCTOS_ID` | BEFORE EACH ROW · INSERT | Oracle Cloud (verificado) y base de validación |
+| `SEQ_CLIENTES` | `TRG_CLIENTES_ID` | BEFORE EACH ROW · INSERT | Base de validación (migración 06) |
+| `SEQ_VENTAS` | `TRG_VENTAS_ID` | BEFORE EACH ROW · INSERT | Base de validación (migración 06) |
+| `SEQ_RENTAS` | `TRG_RENTAS_ID` | BEFORE EACH ROW · INSERT | Base de validación (migración 06) |
+| | `TRG_PRODUCTOS_STOCK_TOTAL` | BEFORE EACH ROW · INSERT | Base de validación (migración 06) |
 
-Se eligió secuencia más trigger, en lugar de `GENERATED AS IDENTITY`, para trabajar con estos objetos clásicos de Oracle. La API recupera el ID asignado en la misma sentencia con `RETURNING ID_PRODUCTO INTO :id` (capítulo 11).
+`DETALLE_VENTAS` y `DETALLE_RENTAS` no necesitan secuencia: su clave primaria es la combinación de la operación y el producto.
+
+`TRG_PRODUCTOS_STOCK_TOTAL` asigna `STOCK_TOTAL := STOCK` cuando un `INSERT` no indica las unidades totales: un producto nuevo empieza con todas sus unidades disponibles. Además mantiene compatible el `INSERT` de versiones anteriores de la API mientras se publica la nueva.
+
+Se eligió secuencia más trigger, en lugar de `GENERATED AS IDENTITY`, para trabajar con estos objetos clásicos de Oracle. La API recupera el ID asignado en la misma sentencia con `RETURNING ... INTO :id` (capítulo 12).
 
 > **Huecos en los ID.** Un `INSERT` que falla, por ejemplo por un SKU duplicado, ya consumió un valor de la secuencia. Por eso en la nube los productos nuevos del catálogo recibieron los ID 14–21. Es el comportamiento normal de Oracle: las secuencias no garantizan números consecutivos.
 
-# 8. Backend y API REST
+**Columnas virtuales.** `SUBTOTAL` (en los dos detalles) y `FECHA_LIMITE` (en RENTAS) se declaran con `GENERATED ALWAYS AS (...) VIRTUAL`. Oracle calcula su valor al consultarlas, no ocupan espacio y no pueden escribirse: un intento devuelve `ORA-54013`. Así el subtotal nunca difiere de cantidad × precio.
 
-## 8.1 Capas
+# 8. Ventas, rentas e inventario
+
+## 8.1 Reglas de inventario
+
+<p class="tab" id="t-inv">Efecto de cada operación sobre el inventario.</p>
+
+| Operación | `STOCK_TOTAL` (físicas) | `STOCK` (disponibles) | Protección en Oracle |
+|---|---|---|---|
+| Alta de producto | = unidades indicadas | = unidades totales | `TRG_PRODUCTOS_STOCK_TOTAL` |
+| **Venta** de *n* unidades | disminuye *n* | disminuye *n* | `UPDATE ... WHERE STOCK >= n`; `CK_PRODUCTOS_STOCK` |
+| **Renta** de *n* unidades | no cambia | disminuye *n* | `UPDATE ... WHERE STOCK >= n`; `CK_PRODUCTOS_STOCK` |
+| **Devolución** de *n* unidades | no cambia | aumenta *n* | `CK_DET_RENTAS_DEVUELTA`; `CK_PRODUCTOS_DISPONIBLE` |
+| Cancelación de una renta | no cambia | aumenta lo rentado | Solo si la renta está activa y sin devoluciones |
+| Compra o ajuste (editar el total a *t*) | = *t* | aumenta o disminuye lo mismo que el total | `CK_PRODUCTOS_STOCK`: el total no puede quedar por debajo de lo rentado |
+
+Las reglas se resumen en tres invariantes que Oracle hace cumplir:
+
+1. **Ninguna cantidad es negativa:** `STOCK >= 0`, `STOCK_TOTAL >= 0`, `CANTIDAD > 0`.
+2. **Lo disponible nunca supera lo físico:** `STOCK <= STOCK_TOTAL`.
+3. **La diferencia son las unidades rentadas:** `STOCK_TOTAL - STOCK` es igual a la suma de `CANTIDAD - CANTIDAD_DEVUELTA` de las rentas activas. Esta igualdad se comprueba con la consulta de la sección 8.7.
+
+## 8.2 Cálculo de rentas por día
+
+- **Días cobrados.** Una renta de *N* días cobra *N* días naturales y el **día de inicio cuenta como el primero**.
+- **Fecha límite.** `FECHA_LIMITE = TRUNC(FECHA_RENTA) + N`. Devolver ese día o antes no genera recargo: el día de devolución no se cobra.
+- **Subtotal de cada renglón:** `CANTIDAD × PRECIO_DIA × DIAS`. El total de la renta es la suma de sus subtotales.
+- **Atraso.** Cada día natural después de la fecha límite se cobra al **mismo precio diario histórico** del renglón: `RECARGO = días de atraso × PRECIO_DIA × unidades devueltas`.
+- **Duración permitida:** de 1 a 30 días.
+
+**Ejemplo.** Un cliente renta 2 unidades de un juego con precio de **$35 MXN por día** durante **4 días**:
+
+<p class="formula">35 × 4 × 2 = <strong>$280 MXN</strong></p>
+
+Si la renta empieza el 9 de diciembre, cubre los días 9, 10, 11 y 12, y la fecha límite es el **13 de diciembre**. Si las dos unidades se devuelven el 15 de diciembre, hay 2 días de atraso y el recargo es 2 × 35 × 2 = **$140 MXN**.
+
+```sql
+-- Renglon de la renta: Oracle calcula el subtotal (columna virtual)
+INSERT INTO DETALLE_RENTAS (ID_RENTA, ID_PRODUCTO, CANTIDAD, PRECIO_DIA, DIAS)
+VALUES (:idRenta, :idProducto, 2, 35, 4);
+
+SELECT CANTIDAD, PRECIO_DIA, DIAS, SUBTOTAL      -- 2 | 35 | 4 | 280
+  FROM DETALLE_RENTAS
+ WHERE ID_RENTA = :idRenta AND ID_PRODUCTO = :idProducto;
+```
+
+## 8.3 Transacciones y concurrencia
+
+Cada venta, renta, devolución o cancelación es **una sola transacción**. Todas las sentencias usan la misma conexión con `autoCommit` desactivado. El `COMMIT` se ejecuta solo cuando todos los pasos terminaron bien; ante cualquier error se ejecuta `ROLLBACK` y no queda ni el encabezado, ni los renglones, ni el movimiento de inventario.
+
+**Descuento atómico de unidades.** La aplicación nunca lee las existencias para después descontarlas: hacerlo permitiría que dos sesiones lean «queda 1» al mismo tiempo y ambas vendan. En su lugar ejecuta un único `UPDATE` condicional:
+
+```sql
+UPDATE PRODUCTOS
+   SET STOCK = STOCK - :cantidad, STOCK_TOTAL = STOCK_TOTAL - :cantidad
+ WHERE ID_PRODUCTO = :idProducto AND STOCK >= :cantidad
+RETURNING PRECIO INTO :precio;
+```
+
+- Si otra sesión modificó la misma fila y no ha confirmado, Oracle **espera** a que termine y vuelve a evaluar `STOCK >= :cantidad` con el valor ya confirmado.
+- Si ya no alcanzan las unidades, el `UPDATE` afecta **0 filas**: la aplicación lo detecta, informa cuántas quedan y revierte la transacción completa.
+- `RETURNING PRECIO INTO :precio` lee el precio en la misma sentencia que bloquea la fila. Ese precio se guarda en el renglón como precio histórico; el navegador nunca envía precios.
+- Los productos de una operación se procesan en **orden ascendente de ID**. Dos operaciones con los mismos productos bloquean las filas en el mismo orden y no pueden bloquearse mutuamente.
+- La restricción `CK_PRODUCTOS_STOCK` (`STOCK >= 0`) es la última barrera.
+
+**Solicitudes repetidas.** El navegador genera un identificador único (UUID) por cada operación y lo envía como `CLAVE_OPERACION`. Si la misma solicitud llega dos veces, la segunda encuentra la clave existente o recibe `ORA-00001` sobre `UQ_VENTAS_CLAVE`; su transacción se revierte y la API devuelve la operación original sin repetirla.
+
+## 8.4 Flujo de venta
+
+1. El usuario elige el cliente y los videojuegos con sus cantidades. La interfaz muestra el precio unitario, los subtotales y el total, y pide confirmación.
+2. La API valida los datos: cliente, de 1 a 20 productos distintos, cantidades enteras de 1 a 99 y la clave de la operación.
+3. Se inserta el encabezado:
+
+   ```sql
+   INSERT INTO VENTAS (ID_CLIENTE, CLAVE_OPERACION)
+   VALUES (:idCliente, :clave)
+   RETURNING ID_VENTA INTO :idVenta;
+   ```
+
+4. Por cada producto, en orden de ID: el `UPDATE` condicional de la sección 8.3, y después el renglón con el precio que devolvió:
+
+   ```sql
+   INSERT INTO DETALLE_VENTAS (ID_VENTA, ID_PRODUCTO, CANTIDAD, PRECIO_UNITARIO)
+   VALUES (:idVenta, :idProducto, :cantidad, :precio);
+   ```
+
+5. Oracle calcula el total a partir de los renglones:
+
+   ```sql
+   UPDATE VENTAS
+      SET TOTAL = (SELECT SUM(SUBTOTAL) FROM DETALLE_VENTAS WHERE ID_VENTA = :idVenta)
+    WHERE ID_VENTA = :idVenta;
+   ```
+
+6. `COMMIT`. La interfaz muestra el comprobante con los precios registrados.
+
+Si en el paso 4 un producto no tiene unidades suficientes, la API responde **409** con las unidades disponibles y ejecuta `ROLLBACK`: se deshacen el encabezado y los descuentos de los productos anteriores.
+
+## 8.5 Flujo de renta
+
+Sigue los mismos pasos que la venta, con estas diferencias:
+
+- La API exige los **días de renta** (1 a 30). La fecha de renta la asigna Oracle con la hora local de Saltillo.
+- El `UPDATE` descuenta **solo** `STOCK` y exige que el producto tenga precio de renta:
+
+  ```sql
+  UPDATE PRODUCTOS SET STOCK = STOCK - :cantidad
+   WHERE ID_PRODUCTO = :idProducto AND STOCK >= :cantidad
+     AND PRECIO_RENTA_DIA IS NOT NULL
+  RETURNING PRECIO_RENTA_DIA INTO :precioDia;
+  ```
+
+- Cada renglón guarda el precio diario y los días cobrados:
+
+  ```sql
+  INSERT INTO DETALLE_RENTAS (ID_RENTA, ID_PRODUCTO, CANTIDAD, PRECIO_DIA, DIAS)
+  VALUES (:idRenta, :idProducto, :cantidad, :precioDia, :dias);
+  ```
+
+- `RENTAS.TOTAL` es la suma de los subtotales (`CANTIDAD × PRECIO_DIA × DIAS`). La renta queda en estado `ACTIVA`.
+
+## 8.6 Flujo de devolución y cancelación
+
+<pre class="mermaid">
+stateDiagram-v2
+    direction LR
+    [*] --> ACTIVA : registrar renta
+    ACTIVA --> ACTIVA : devolución parcial
+    ACTIVA --> DEVUELTA : se devuelve la última unidad
+    ACTIVA --> CANCELADA : cancelar sin devoluciones
+    DEVUELTA --> [*]
+    CANCELADA --> [*]
+</pre>
+<p class="fig" id="f-estados">Estados de una renta. DEVUELTA y CANCELADA son finales: ya no admiten devoluciones ni cancelación.</p>
+
+**Devolución** (total o parcial, por producto y cantidad):
+
+1. Se bloquea el encabezado para que dos devoluciones de la misma renta se ejecuten una tras otra:
+
+   ```sql
+   SELECT ESTADO FROM RENTAS WHERE ID_RENTA = :id FOR UPDATE WAIT 5;
+   ```
+
+   Si la renta está `DEVUELTA` o `CANCELADA`, la API responde 409.
+2. Por cada producto devuelto se suma la cantidad, con la misma condición en SQL para no devolver de más:
+
+   ```sql
+   UPDATE DETALLE_RENTAS
+      SET CANTIDAD_DEVUELTA = CANTIDAD_DEVUELTA + :cantidad
+    WHERE ID_RENTA = :id AND ID_PRODUCTO = :idProducto
+      AND CANTIDAD - CANTIDAD_DEVUELTA >= :cantidad;
+
+   UPDATE PRODUCTOS SET STOCK = STOCK + :cantidad WHERE ID_PRODUCTO = :idProducto;
+   ```
+
+3. Se suma el recargo por atraso, si lo hay. Cuando ya no quedan unidades pendientes, la renta pasa a `DEVUELTA` con su `FECHA_CIERRE`.
+4. `COMMIT`.
+
+Una devolución **no puede registrarse dos veces**: la segunda encuentra la renta ya devuelta (paso 1) o 0 unidades pendientes (paso 2), y `CK_DET_RENTAS_DEVUELTA` impide que `CANTIDAD_DEVUELTA` supere a `CANTIDAD`.
+
+**Cancelación.** Una renta registrada por error se puede cancelar solo si está `ACTIVA` y **no tiene devoluciones**. Todas sus unidades vuelven a `STOCK`, la renta pasa a `CANCELADA` y deja de contar como ingreso. El registro no se borra: se conserva en el historial.
+
+## 8.7 Consultas de verificación
+
+Estas consultas comprueban la consistencia del inventario y de los totales. Cada una debe devolver **0 filas** (o 0).
+
+```sql
+-- 1. Invariante del inventario: fisicas - disponibles = pendientes en rentas activas
+SELECT P.ID_PRODUCTO
+  FROM PRODUCTOS P
+  LEFT JOIN DETALLE_RENTAS D ON D.ID_PRODUCTO = P.ID_PRODUCTO
+  LEFT JOIN RENTAS R ON R.ID_RENTA = D.ID_RENTA AND R.ESTADO = 'ACTIVA'
+ GROUP BY P.ID_PRODUCTO, P.STOCK_TOTAL, P.STOCK
+HAVING P.STOCK_TOTAL - P.STOCK
+       <> NVL(SUM(CASE WHEN R.ID_RENTA IS NOT NULL
+                       THEN D.CANTIDAD - D.CANTIDAD_DEVUELTA END), 0);
+
+-- 2. Cada venta: TOTAL = suma de los subtotales de sus renglones
+SELECT V.ID_VENTA FROM VENTAS V
+ WHERE V.TOTAL <> (SELECT NVL(SUM(SUBTOTAL), 0)
+                     FROM DETALLE_VENTAS D WHERE D.ID_VENTA = V.ID_VENTA);
+
+-- 3. Rentas devueltas que aun tienen unidades pendientes
+SELECT R.ID_RENTA FROM RENTAS R
+ WHERE R.ESTADO = 'DEVUELTA'
+   AND EXISTS (SELECT 1 FROM DETALLE_RENTAS D
+                WHERE D.ID_RENTA = R.ID_RENTA AND D.CANTIDAD_DEVUELTA < D.CANTIDAD);
+
+-- 4. Ingresos: ventas y rentas no canceladas (con recargos)
+SELECT (SELECT NVL(SUM(TOTAL), 0) FROM VENTAS)                       AS INGRESOS_VENTAS,
+       (SELECT NVL(SUM(TOTAL + RECARGO), 0) FROM RENTAS
+         WHERE ESTADO <> 'CANCELADA')                                AS INGRESOS_RENTAS
+  FROM DUAL;
+```
+
+## 8.8 Estado de la implementación
+
+<p class="tab" id="t-estado-vr">Estado del módulo de ventas y rentas al 2026-12-09.</p>
+
+| Componente | Estado | Comprobación |
+|---|---|---|
+| Migración `06_ventas_rentas.sql` y `07_precios_renta.sql` | Validadas en Oracle XE 21c desechable | 8 tablas, 6 secuencias, 7 triggers y 23 índices `VALID`; 80 restricciones validadas (capítulo 15) |
+| Migración en Oracle Cloud | **Aplicada** (2026-12-09) | `npm run cloud:migrate -- --apply`: respaldo previo, 8 tablas, 80 restricciones validadas, 0 objetos inválidos, 19 productos sin cambios e ID 31 intacto (`migracion-ventas-rentas-cloud.txt`) |
+| API: clientes, ventas, rentas, devoluciones y cancelaciones | Implementada; pendiente de publicar en Render | Contra Oracle Cloud: 56 de 56 comprobaciones (`prueba-operaciones-cloud.txt`) |
+| Interfaz: Clientes, Ventas y Rentas | Implementada; pendiente de publicar en Vercel | 6 páginas contra Oracle Cloud y flujo con escrituras 8/8 en XE (`prueba-ui-ventas-rentas.txt`) |
+
+# 9. Backend y API REST
+
+## 9.1 Capas
 
 <p class="tab" id="t-capas">Capas del backend.</p>
 
@@ -694,7 +1143,7 @@ Se eligió secuencia más trigger, en lugar de `GENERATED AS IDENTITY`, para tra
 | Seguridad | `middleware/auth.ts`, `rateLimit.ts` | Clave `x-api-key` y límite de peticiones |
 | Errores | `middleware/errorHandler.ts` | Traduce `ORA-` y `NJS-` a códigos HTTP con mensajes en español |
 
-## 8.2 Endpoints
+## 9.2 Endpoints
 
 <p class="tab" id="t-endpoints">Endpoints de la API REST.</p>
 
@@ -710,15 +1159,32 @@ Se eligió secuencia más trigger, en lugar de `GENERATED AS IDENTITY`, para tra
 | GET | `/api/categories`, `/api/platforms` | `SELECT` de los catálogos | 200 |
 | GET | `/api/stats` | Agregados con `COUNT`, `SUM`, `CASE` y `GROUP BY` | 200 |
 
+El módulo de ventas y rentas agrega estas rutas. Están implementadas en el código y probadas contra Oracle Cloud (capítulo 15):
+
+<p class="tab" id="t-endpoints-vr">Endpoints del módulo de ventas y rentas.</p>
+
+| Método | Ruta | Operación | Respuestas |
+|---|---|---|---|
+| GET, POST | `/api/clients` | Listar (búsqueda y paginación) y registrar clientes | 200 / 201 / 400 / 409 |
+| PUT, DELETE | `/api/clients/:id` | Modificar y eliminar; eliminar un cliente con operaciones responde 409 | 200 / 204 / 404 / 409 |
+| GET, POST | `/api/sales` | Historial paginado y registro de una venta (transacción) | 200 / 201 / 400 / 409 |
+| GET | `/api/sales/:id` | Venta con sus renglones | 200 / 404 |
+| GET, POST | `/api/rentals` | Listado por estado y registro de una renta (transacción) | 200 / 201 / 400 / 409 |
+| GET | `/api/rentals/:id` | Renta con sus renglones y unidades pendientes | 200 / 404 |
+| POST | `/api/rentals/:id/returns` | Devolución total o parcial | 200 / 400 / 404 / 409 |
+| POST | `/api/rentals/:id/cancel` | Cancelación de una renta sin devoluciones | 200 / 404 / 409 |
+
+Una solicitud de venta o renta repetida con la misma `claveOperacion` responde 200 con la operación original, sin registrarla otra vez.
+
 Todas las rutas, salvo `/api/healthz`, exigen la cabecera `x-api-key` y responden 401 sin ella. `/api/healthz` existe para el *health check* de Render: responde al instante sin consultar Oracle, de modo que el despliegue no depende de que la base esté disponible.
 
-## 8.3 Seguridad de la API
+## 9.3 Seguridad de la API
 
 - **Límite de peticiones:** 120 por minuto en general y 30 escrituras por minuto por visitante. Al superarlo se responde 429.
 - **Falla cerrado:** con `DB_ENV=cloud`, la API no arranca sin `API_KEY`. El frontend responde 503 en producción si le faltan sus variables.
 - **Sin datos internos:** en la nube, `/api/health` no muestra el nombre interno del servicio de Oracle. Los registros no imprimen contraseñas, hosts, IP ni el contenido del wallet.
 
-## 8.4 Traducción de errores
+## 9.4 Traducción de errores
 
 <p class="tab" id="t-errores">Errores de Oracle y respuesta de la API.</p>
 
@@ -731,9 +1197,9 @@ Todas las rutas, salvo `/api/healthz`, exigen la cabecera `x-api-key` y responde
 | ORA-01400 | Falta un campo obligatorio | 400 | «Falta un campo obligatorio» |
 | NJS-040, NJS-503, ORA-12170... | Oracle no disponible | 503 | «Base de datos no disponible. Intenta de nuevo en unos segundos.» |
 
-# 9. Frontend
+# 10. Frontend
 
-## 9.1 Organización
+## 10.1 Organización
 
 <p class="tab" id="t-front">Archivos principales del frontend.</p>
 
@@ -747,7 +1213,7 @@ Todas las rutas, salvo `/api/healthz`, exigen la cabecera `x-api-key` y responde
 | `src/components/ProductForm.tsx` | Formulario con validación inmediata y vista previa de la portada |
 | `src/components/GameCover.tsx` | Portada generada para cada producto |
 
-## 9.2 Estado de la conexión: nunca se muestra sin verificar
+## 10.2 Estado de la conexión: nunca se muestra sin verificar
 
 El indicador de la cabecera y la página Arquitectura muestran solo lo que `GET /api/health` acaba de confirmar con una consulta real a `DUAL`.
 
@@ -761,24 +1227,24 @@ El indicador de la cabecera y la página Arquitectura muestran solo lo que `GET 
 | API sin respuesta | El backend no respondió (por ejemplo, Render arrancando tras un periodo sin uso) |
 | Acceso a la API rechazado | La API respondió 401: la clave entre servicios no coincide |
 
-## 9.3 Diseño visual
+## 10.3 Diseño visual
 
 - **Tema oscuro**, con un color por plataforma (PlayStation, Xbox, Nintendo y PC) que se usa en las portadas, los filtros y las barras.
 - **Portadas generadas.** La tabla `PRODUCTOS` no tiene columna de imagen y el esquema no se modificó. Cada producto recibe una portada dibujada con CSS a partir de sus datos: una franja con el color de la plataforma, un tono según la categoría y un patrón derivado del SKU. No se usan imágenes con derechos de autor.
 - **Responsive y accesible.** Funciona desde 390 px de ancho; los campos tienen etiquetas asociadas y el foco es visible.
 
-# 10. Funcionamiento de la aplicación
+# 11. Funcionamiento de la aplicación
 
-Las capturas de este capítulo son de la versión actual de la interfaz. Cada pie de figura indica a qué base estaba conectada la aplicación. El indicador de la esquina superior derecha también lo muestra: «Oracle Autonomous Database» para la nube y «Oracle Database 21c (local)» para la base de desarrollo. Las operaciones de escritura se fotografiaron contra la base local, por la política de pruebas del capítulo 14.
+Las capturas de este capítulo son de la versión actual de la interfaz. Cada pie de figura indica a qué base estaba conectada la aplicación. El indicador de la esquina superior derecha también lo muestra: «Oracle Autonomous Database» para la nube y «Oracle Database 21c (local)» para la base de desarrollo. Las operaciones de escritura se fotografiaron contra la base local, por la política de pruebas del capítulo 15.
 
-## 10.1 Inicio
+## 11.1 Inicio
 
 La pantalla de inicio resume el inventario con datos calculados por Oracle en una sola consulta de agregados: número de productos (`COUNT(*)`), unidades (`SUM(STOCK)`), valor del inventario (`SUM(STOCK * PRECIO)`), productos por reabastecer y agotados. Debajo muestra las existencias por plataforma (`GROUP BY`), la lista de productos por reabastecer y los últimos registros.
 
 ![Inicio](../screenshots/v2/01-inicio.png)
 <p class="fig" id="f-inicio">Inicio con los indicadores calculados por Oracle Cloud.</p>
 
-## 10.2 Catálogo, búsqueda, filtros y orden
+## 11.2 Catálogo, búsqueda, filtros y orden
 
 El catálogo lista los productos de la tabla `PRODUCTOS` con su categoría y plataforma (`JOIN`). La barra superior permite:
 
@@ -804,7 +1270,7 @@ El contador («18 de 18 productos») indica cuántos productos se muestran del t
 ![Orden por precio](../screenshots/v2/estados/orden-precio.png)
 <p class="fig" id="f-orden">Orden por precio, de mayor a menor (Oracle Cloud; la captura incluye el registro de prueba del equipo, ID 31).</p>
 
-## 10.3 Estados de carga, vacío y error
+## 11.3 Estados de carga, vacío y error
 
 Mientras Oracle responde, el catálogo muestra siluetas de las tarjetas y el texto «Consultando Oracle…». Si una búsqueda no encuentra nada, se ofrece limpiar los filtros. Si el servicio falla, un panel explica el problema y ofrece «Reintentar», con un aviso sobre el arranque en frío de Render.
 
@@ -820,7 +1286,7 @@ Mientras Oracle responde, el catálogo muestra siluetas de las tarjetas y el tex
 ![Oracle no disponible](../screenshots/v2/estados/oracle-no-disponible.png)
 <p class="fig" id="f-oradown">Prueba controlada con la base inalcanzable: la API responde 503 y la interfaz muestra «Oracle no disponible».</p>
 
-## 10.4 Registro de productos (INSERT)
+## 11.4 Registro de productos (INSERT)
 
 **Nuevo producto** abre el formulario. Mientras se escribe, una vista previa muestra la portada que tendrá el producto. Al pulsar **Registrar producto**, la API ejecuta el `INSERT`, el trigger asigna el ID y el mensaje de éxito lo muestra.
 
@@ -836,7 +1302,7 @@ Mientras Oracle responde, el catálogo muestra siluetas de las tarjetas y el tex
 ![SKU duplicado](../screenshots/v2/xe-local/09-error-sku-duplicado.png)
 <p class="fig" id="f-dup">Error ORA-00001 por SKU duplicado, traducido y mostrado en el formulario (Oracle XE local).</p>
 
-## 10.5 Modificación (UPDATE)
+## 11.5 Modificación (UPDATE)
 
 El icono de lápiz abre el mismo formulario con los datos actuales. **Guardar cambios** ejecuta el `UPDATE` sobre el ID del producto.
 
@@ -846,7 +1312,7 @@ El icono de lápiz abre el mismo formulario con los datos actuales. **Guardar ca
 ![Edición exitosa](../screenshots/v2/xe-local/11-update-exito.png)
 <p class="fig" id="f-update-ok">Producto modificado: nombre, precio y existencias actualizados (Oracle XE local).</p>
 
-## 10.6 Eliminación con confirmación (DELETE)
+## 11.6 Eliminación con confirmación (DELETE)
 
 El icono de papelera abre una confirmación que muestra el producto y **la sentencia exacta que se ejecutará**. Solo al pulsar **Eliminar** se ejecuta el `DELETE`.
 
@@ -856,7 +1322,7 @@ El icono de papelera abre una confirmación que muestra el producto y **la sente
 ![Borrado exitoso](../screenshots/v2/xe-local/13-delete-exito.png)
 <p class="fig" id="f-delete-ok">Producto eliminado; el mensaje confirma la operación (Oracle XE local).</p>
 
-## 10.7 Página Arquitectura
+## 11.7 Página Arquitectura
 
 Esta página muestra **en vivo** lo que comprobó la última consulta a `/api/health`: si la API respondió y con qué latencia, la base y su versión, y la sesión en Oracle (usuario `NEXUS_APP`, driver y modo Thin). También explica el recorrido de una operación y el SQL de cada acción. Si Oracle no responde, la sesión aparece como «Sin verificar» en lugar de mostrar datos supuestos.
 
@@ -866,28 +1332,28 @@ Esta página muestra **en vivo** lo que comprobó la última consulta a `/api/he
 ![Arquitectura sin Oracle](../screenshots/v2/estados/arquitectura-oracle-no-disponible.png)
 <p class="fig" id="f-arqdown">La misma página en la prueba con la base inalcanzable: la sesión queda «Sin verificar».</p>
 
-## 10.8 Vista en teléfono
+## 11.8 Vista en teléfono
 
 ![Vista movil](../screenshots/v2/15-responsive-movil.png)
 <p class="fig" id="f-movil">Vista en un teléfono de 390 px de ancho, conectada a Oracle Cloud.</p>
 
-# 11. Operaciones CRUD y rúbrica
+# 12. Operaciones CRUD y rúbrica
 
-## 11.1 Rúbrica del proyecto
+## 12.1 Rúbrica del proyecto
 
 <p class="tab" id="t-rubrica">Rúbrica y evidencia de cada requisito.</p>
 
 | Requisito | Valor | Dónde se demuestra |
 |---|---:|---|
-| Esquema correcto | 25% | Capítulos 5–7; `esquema-cloud.txt` y `oracle-cloud-instancia.txt` (17 objetos, 23 restricciones) |
+| Esquema correcto | 25% | Capítulos 5–8; `esquema-cloud.txt` y `oracle-cloud-instancia.txt` (17 objetos, 23 restricciones) |
 | Conexión con una tabla | 50% | Capítulo 4; `npm run test:cloud`; `prueba-crud-cloud.txt` §1; [[f-catalogo]] y [[f-arqpage]] |
-| Insertar | 8.3% | Sección 11.3; `prueba-crud-cloud.txt` §2; [[f-insert]] y [[f-insert-ok]] |
-| Modificar | 8.3% | Sección 11.4; `prueba-crud-cloud.txt` §3; [[f-update]] y [[f-update-ok]] |
-| Eliminar | 8.3% | Sección 11.5; `prueba-crud-cloud.txt` §5; [[f-delete]] y [[f-delete-ok]] |
+| Insertar | 8.3% | Sección 12.3; `prueba-crud-cloud.txt` §2; [[f-insert]] y [[f-insert-ok]] |
+| Modificar | 8.3% | Sección 12.4; `prueba-crud-cloud.txt` §3; [[f-update]] y [[f-update-ok]] |
+| Eliminar | 8.3% | Sección 12.5; `prueba-crud-cloud.txt` §5; [[f-delete]] y [[f-delete-ok]] |
 
 Todo el SQL está en `backend/src/repositories/productRepository.ts`. Cada operación es una sola sentencia con variables de enlace y `autoCommit: true`.
 
-## 11.2 SELECT: consultar
+## 12.2 SELECT: consultar
 
 ```sql
 SELECT P.ID_PRODUCTO, P.SKU, P.NOMBRE,
@@ -913,7 +1379,7 @@ SELECT COUNT(*)                                          AS TOTAL_PRODUCTOS,
 FROM   PRODUCTOS
 ```
 
-## 11.3 INSERT: registrar
+## 12.3 INSERT: registrar
 
 ```sql
 INSERT INTO PRODUCTOS
@@ -924,7 +1390,7 @@ RETURNING ID_PRODUCTO INTO :id
 
 En Node.js, `:id` se declara como variable de salida (`{ dir: oracledb.BIND_OUT, type: oracledb.NUMBER }`), así que el ID asignado por el trigger regresa en la misma llamada.
 
-## 11.4 UPDATE: modificar
+## 12.4 UPDATE: modificar
 
 ```sql
 UPDATE PRODUCTOS
@@ -936,7 +1402,7 @@ UPDATE PRODUCTOS
 
 Si `rowsAffected` es 0, el producto no existe y la API responde 404.
 
-## 11.5 DELETE: eliminar
+## 12.5 DELETE: eliminar
 
 ```sql
 DELETE FROM PRODUCTOS WHERE ID_PRODUCTO = :id
@@ -944,7 +1410,7 @@ DELETE FROM PRODUCTOS WHERE ID_PRODUCTO = :id
 
 Igual que en `UPDATE`, si no se afectó ninguna fila la API responde 404.
 
-## 11.6 Cómo se comprueba que los cambios llegan a Oracle
+## 12.6 Cómo se comprueba que los cambios llegan a Oracle
 
 <p class="tab" id="t-local-cloud">Pruebas CRUD: local frente a Oracle Cloud.</p>
 
@@ -957,7 +1423,7 @@ Igual que en `UPDATE`, si no se afectó ninguna fila la API responde 404.
 
 La política es deliberada: en la base de producción, las escrituras automatizadas se limitan a la prueba por API, que crea un único registro identificable y lo borra al terminar. La interfaz se prueba con escrituras contra la base local, que tiene exactamente el mismo esquema.
 
-# 12. Despliegue en la nube
+# 13. Despliegue en la nube
 
 <p class="tab" id="t-deploy">Servicios del despliegue.</p>
 
@@ -967,7 +1433,7 @@ La política es deliberada: en la base de producción, las escrituras automatiza
 | Backend | Render, Web Service `nexus-games-api` | Free | https://nexus-games-api.onrender.com |
 | Base de datos | Oracle Cloud Infrastructure, Autonomous Database `NEXUSGAMES` | Always Free | Sin URL pública; conexión TCPS con wallet |
 
-## 12.1 Vercel (frontend)
+## 13.1 Vercel (frontend)
 
 - **Proyecto:** el repositorio de GitHub con **Root Directory** `frontend`. Vercel detecta Next.js y compila con `next build`. Node.js 24.
 - **Protección:** `src/proxy.ts` pide usuario y contraseña en todas las páginas y en `/api`.
@@ -984,7 +1450,7 @@ La política es deliberada: en la base de producción, las escrituras automatiza
 
 Ninguna lleva el prefijo `NEXT_PUBLIC_`, así que ninguna llega al navegador.
 
-## 12.2 Render (backend)
+## 13.2 Render (backend)
 
 - **Blueprint:** `render.yaml` define el servicio: carpeta `backend`, Node 24, build `npm ci --include=dev && npm run build`, inicio `npm start` y *health check* `/api/healthz`. No contiene secretos.
 - **Wallet:** `tnsnames.ora` y `ewallet.pem` como *Secret Files* en `/etc/secrets/`.
@@ -1007,11 +1473,11 @@ Ninguna lleva el prefijo `NEXT_PUBLIC_`, así que ninguna llega al navegador.
 
 > **Plan gratuito y arranque en frío.** Render detiene el servicio tras 15 minutos sin tráfico. La primera petición después tarda de 30 a 60 s, mientras el servicio arranca y abre la conexión con Oracle. La interfaz lo explica en el panel de error con el botón «Reintentar». Conviene abrir la aplicación un minuto antes de una presentación.
 
-## 12.3 Oracle Cloud (base de datos)
+## 13.3 Oracle Cloud (base de datos)
 
 La base se creó y protegió como se describe en el capítulo 4: Autonomous Database Always Free, usuario `NEXUS_APP` de privilegios mínimos, wallet fuera del repositorio y conexión TCPS con mTLS obligatorio. La base debe estar en estado *Available*; una base Always Free sin actividad durante 7 días se detiene y hay que iniciarla desde la consola.
 
-## 12.4 Verificación del despliegue
+## 13.4 Verificación del despliegue
 
 Comprobación del 2026-12-09, 10:37 CST, desde la terminal y **sin credenciales**:
 
@@ -1026,9 +1492,9 @@ Comprobación del 2026-12-09, 10:37 CST, desde la terminal y **sin credenciales*
 
 Las credenciales de producción son distintas de las del entorno local, como debe ser, así que estas comprobaciones no incluyen una sesión iniciada en el sitio. La conexión de Render con Oracle quedó confirmada en el registro del servicio («Conexion verificada como NEXUS_APP») después de corregir la contraseña del wallet.
 
-# 13. Instalación y ejecución local
+# 14. Instalación y ejecución local
 
-## 13.1 Dependencias
+## 14.1 Dependencias
 
 ```bash
 git clone https://github.com/galleto/database_nexux_games_lis.git
@@ -1038,7 +1504,7 @@ cd backend  && npm ci
 cd ../frontend && npm ci
 ```
 
-## 13.2 Conexión con Oracle Cloud
+## 14.2 Conexión con Oracle Cloud
 
 1. Descargar el wallet de la instancia y extraerlo fuera del repositorio (sección 4.7).
 2. Crear `backend/.env.cloud` a partir del bloque CLOUD de `backend/.env.example`. Si el esquema todavía no existe, ejecutar antes `npm run cloud:setup -- --apply` con las credenciales de ADMIN en `backend/.env.cloud.admin` (sección 4.5).
@@ -1052,7 +1518,7 @@ DB_ENV=cloud PORT=4100 npm run dev   # API contra Oracle Cloud
 
 4. Crear `frontend/.env.local` a partir de `frontend/.env.example`, con `BACKEND_URL=http://localhost:4100`, y arrancar la interfaz con `npm run dev` en `frontend/` (http://localhost:3000).
 
-## 13.3 Base local de desarrollo (opcional)
+## 14.3 Base local de desarrollo (opcional)
 
 ```bash
 docker run -d --name nexus-oracle -p 1521:1521 \
@@ -1063,11 +1529,11 @@ docker run -d --name nexus-oracle -p 1521:1521 \
 
 Cuando el registro diga `DATABASE IS READY TO USE!`, se ejecutan `01_create_tables.sql`, `02_sequences.sql` y `03_seed_data.sql` con SQL\*Plus como `NEXUS_APP`, y la API se arranca con `DB_ENV=local`. La base local conserva una carga de 10 productos ficticios; la nube tiene el catálogo de 18 videojuegos reales.
 
-# 14. Pruebas y evidencias
+# 15. Pruebas y evidencias
 
 Todas las pruebas se ejecutaron contra Oracle real con Node.js 24. La salida completa de cada una está en `docs/evidencias/`.
 
-## 14.1 Resumen
+## 15.1 Resumen
 
 <p class="tab" id="t-pruebas">Pruebas ejecutadas y su resultado.</p>
 
@@ -1086,8 +1552,14 @@ Todas las pruebas se ejecutaron contra Oracle real con Node.js 24. La salida com
 | Seguridad: Basic Auth, `x-api-key`, límites de peticiones | Cloud | 26/26 | `prueba-seguridad-v2.txt` |
 | Estados de error (API caída, Oracle inalcanzable) | | OK | [[f-apidown]], [[f-oradown]] y [[f-arqdown]] |
 | Servicios publicados | Vercel y Render | OK | [[t-prod]] |
+| Migración `06` y `07` de ventas y rentas: 8 tablas, 80 restricciones validadas, objetos `VALID` | XE de validación | OK | Diccionario de datos tras la migración (capítulo 6) |
+| Migración `06` y `07` con respaldo previo; productos sin cambios, ID 31 intacto | Cloud | OK | `migracion-ventas-rentas-cloud.txt` |
+| Ventas, rentas, devoluciones, cancelación, reversión, concurrencia e invariantes por API | Cloud | 56/56; 0 registros de prueba restantes | `prueba-operaciones-cloud.txt` |
+| Interfaz: 6 páginas (Cloud, solo lectura) y flujo con escrituras (XE) | Cloud y XE | 6/6 y 8/8 | `prueba-ui-ventas-rentas.txt` |
+| Ventas, rentas, devoluciones, cancelaciones, reversión, concurrencia (8 solicitudes por la última unidad: 1 aceptada, 7 rechazadas) e invariantes de inventario, por API con verificación directa en Oracle | XE de validación | 56/56; 0 registros de prueba restantes | `backend/scripts/test-operations.ts` |
+| Compatibilidad del CRUD de productos con la API nueva | XE de validación | OK | `scripts/test-crud.sh` |
 
-## 14.2 Interfaz contra Oracle Cloud, solo lectura
+## 15.2 Interfaz contra Oracle Cloud, solo lectura
 
 La prueba recorre la interfaz con un navegador automatizado y compara cada resultado con una consulta directa a Oracle. Antes y después toma una «huella» de la tabla (filas, suma de existencias, suma de precios e ID máximo) para demostrar que no cambió nada.
 
@@ -1102,7 +1574,7 @@ Estado final   (filas|sum stock|sum precio|max id): 18|329|19752|21
 RESULTADO: datos de Oracle Cloud sin cambios
 ```
 
-## 14.3 Interfaz con escrituras, Oracle XE local
+## 15.3 Interfaz con escrituras, Oracle XE local
 
 ```
 [OK] INSERT por la interfaz. Oracle: 17 | NX-TEST-UI-101004 | Prueba de interfaz NEXUS | 1599.9 | 15
@@ -1114,7 +1586,7 @@ UI E2E: TODAS LAS PRUEBAS PASARON
 
 Después de la prueba, la base local quedó igual que antes: 10 productos y ningún registro `NX-TEST`.
 
-## 14.4 Qué demuestra cada captura
+## 15.4 Qué demuestra cada captura
 
 <p class="tab" id="t-capturas">Capturas y lo que demuestran.</p>
 
@@ -1132,7 +1604,7 @@ Después de la prueba, la base local quedó igual que antes: 10 productos y ning
 | [[f-arqpage]] | Cloud | Sesión real como `NEXUS_APP`, driver en modo Thin |
 | [[f-movil]] | Cloud | Diseño responsive |
 
-# 15. Reglas de negocio
+# 16. Reglas de negocio
 
 <p class="tab" id="t-reglas">Reglas de negocio y dónde se aplican.</p>
 
@@ -1150,8 +1622,18 @@ Después de la prueba, la base local quedó igual que antes: 10 productos y ning
 | La fecha de registro la asigna Oracle | `DEFAULT SYSDATE` |
 | Eliminar un producto siempre pide confirmación | Interfaz |
 | Los precios del catálogo son **demostrativos** en pesos mexicanos y el stock es ficticio | `docs/CATALOGO.md` |
+| Toda venta y toda renta pertenece a un **cliente registrado**; el teléfono del cliente es único | `FK_VENTAS_CLIENTE`, `FK_RENTAS_CLIENTE`, `UQ_CLIENTES_TELEFONO` |
+| No se puede eliminar un cliente o un producto con ventas o rentas | Claves foráneas sin `ON DELETE CASCADE` (`ORA-02292`) |
+| Una **venta** disminuye `STOCK_TOTAL` y `STOCK`; una **renta** disminuye solo `STOCK`; una **devolución** aumenta `STOCK` | Transacciones de la API (capítulo 8) |
+| No se vende ni se renta más de lo disponible; el inventario nunca es negativo | `UPDATE ... WHERE STOCK >= :cantidad`, `CK_PRODUCTOS_STOCK`, `CK_PRODUCTOS_DISPONIBLE` |
+| El **precio histórico** se conserva en cada renglón aunque cambie el catálogo | `PRECIO_UNITARIO`, `PRECIO_DIA` y `DIAS` en los detalles |
+| Una renta cobra *cantidad × precio por día × días*, contando el día de inicio; cada día de atraso se cobra al mismo precio | Columna virtual `SUBTOTAL`; `RENTAS.RECARGO` |
+| Solo se rentan productos con precio de renta | `UPDATE ... AND PRECIO_RENTA_DIA IS NOT NULL` |
+| Una devolución no se registra dos veces ni supera lo rentado | Bloqueo `FOR UPDATE`, `CK_DET_RENTAS_DEVUELTA` |
+| Una renta devuelta no se cancela; una cancelada no admite devoluciones | Estado de la renta y `CK_RENTAS_CIERRE` |
+| Cada operación es **transaccional**: se registra completa o no se registra | `COMMIT` al final, `ROLLBACK` ante cualquier error |
 
-# 16. Conclusiones
+# 17. Conclusiones
 
 NEXUS GAMES cumple los requisitos del proyecto con una base de datos Oracle real desplegada en Oracle Cloud Infrastructure, y cada requisito está respaldado por pruebas y evidencias.
 
@@ -1172,9 +1654,11 @@ NEXUS GAMES cumple los requisitos del proyecto con una base de datos Oracle real
 3. El error genérico `NJS-040`, que el diagnóstico por etapas convirtió en una causa concreta: la contraseña del wallet mal capturada.
 4. Las pruebas en producción sin dejar rastros, con registros identificables, verificación independiente y huellas de la tabla antes y después.
 
-**Trabajo futuro:** módulos de proveedores, almacenes y movimientos de inventario con procedimientos PL/SQL transaccionales; inicio de sesión con varios usuarios; e imágenes reales de portada, que requieren agregar una columna al esquema.
+**Ventas y rentas.** Ampliar el esquema a ocho tablas con el patrón encabezado–detalle permitió registrar operaciones de varios productos conservando el precio histórico. Separar las unidades físicas (`STOCK_TOTAL`) de las disponibles (`STOCK`) expresó la diferencia entre vender y rentar, y el `UPDATE` condicional dentro de una transacción resolvió la venta simultánea de la última unidad sin bloqueos adicionales. La migración se aplicó en Oracle Cloud sin alterar los productos existentes.
 
-# 17. Bibliografía
+**Trabajo futuro:** módulos de proveedores y compras; inicio de sesión con varios usuarios; e imágenes reales de portada, que requieren agregar una columna al esquema.
+
+# 18. Bibliografía
 
 1. Oracle Corporation. *Oracle AI Database 26ai Documentation*. https://docs.oracle.com/en/database/oracle/oracle-database/
 2. Oracle Corporation. *Oracle Database SQL Language Reference*. https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/

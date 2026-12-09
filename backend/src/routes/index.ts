@@ -1,5 +1,8 @@
 import { Router } from "express";
 import * as products from "../controllers/productController";
+import * as clients from "../controllers/clientController";
+import * as sales from "../controllers/saleController";
+import * as rentals from "../controllers/rentalController";
 import * as catalogs from "../repositories/catalogRepository";
 import { driverInfo } from "../config/db";
 import { env } from "../config/env";
@@ -20,6 +23,25 @@ router.get("/products/:id", products.getOne);
 router.post("/products", products.create);
 router.put("/products/:id", products.update);
 router.delete("/products/:id", products.remove);
+
+// Clientes (CRUD)
+router.get("/clients", clients.list);
+router.get("/clients/:id", clients.getOne);
+router.post("/clients", clients.create);
+router.put("/clients/:id", clients.update);
+router.delete("/clients/:id", clients.remove);
+
+// Ventas (historial: se consultan y se registran; no se modifican ni se borran)
+router.get("/sales", sales.list);
+router.get("/sales/:id", sales.getOne);
+router.post("/sales", sales.create);
+
+// Rentas, devoluciones (totales o parciales) y cancelaciones
+router.get("/rentals", rentals.list);
+router.get("/rentals/:id", rentals.getOne);
+router.post("/rentals", rentals.create);
+router.post("/rentals/:id/returns", rentals.registerReturn);
+router.post("/rentals/:id/cancel", rentals.cancel);
 
 // Catalogos e indicadores
 router.get("/categories", async (_req, res) => res.json(await catalogs.findCategories()));

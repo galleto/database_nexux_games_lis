@@ -7,14 +7,17 @@ import { GameCover } from "./GameCover";
 type Errors = Partial<Record<keyof ProductInput, string>>;
 
 /** Validacion en el frontend; el backend y Oracle vuelven a validar. */
-function validate(v: ProductInput): Errors {
+function validate(v: ProductInput, rented: number): Errors {
   const e: Errors = {};
   if (!/^[A-Z0-9-]{4,20}$/.test(v.sku)) e.sku = "De 4 a 20 caracteres: letras mayúsculas, números o guiones.";
   if (v.nombre.trim().length < 2) e.nombre = "Escribe el nombre del videojuego.";
   if (!v.idCategoria) e.idCategoria = "Selecciona una categoría.";
   if (!v.idPlataforma) e.idPlataforma = "Selecciona una plataforma.";
   if (!Number.isFinite(v.precio) || v.precio < 0) e.precio = "El precio debe ser 0 o mayor.";
-  if (!Number.isInteger(v.stock) || v.stock < 0) e.stock = "Entero, 0 o mayor.";
+  if (v.precioRentaDia !== null && (!Number.isFinite(v.precioRentaDia) || v.precioRentaDia <= 0))
+    e.precioRentaDia = "Mayor que 0, o vacío si no se renta.";
+  if (!Number.isInteger(v.stockTotal) || v.stockTotal < 0) e.stockTotal = "Entero, 0 o mayor.";
+  else if (rented > 0 && v.stockTotal < rented) e.stockTotal = `Hay ${rented} rentadas: el total no puede ser menor.`;
   if (!Number.isInteger(v.stockMinimo) || v.stockMinimo < 0) e.stockMinimo = "Entero, 0 o mayor.";
   return e;
 }
@@ -38,7 +41,8 @@ export function ProductForm({
     idCategoria: String(initial?.idCategoria ?? ""),
     idPlataforma: String(initial?.idPlataforma ?? ""),
     precio: String(initial?.precio ?? ""),
-    stock: String(initial?.stock ?? "0"),
+    precioRentaDia: initial?.precioRentaDia == null ? "" : String(initial.precioRentaDia),
+    stockTotal: String(initial?.stockTotal ?? "0"),
     stockMinimo: String(initial?.stockMinimo ?? "5"),
   });
   const [errors, setErrors] = useState<Errors>({});
@@ -59,10 +63,11 @@ export function ProductForm({
       idCategoria: Number(values.idCategoria),
       idPlataforma: Number(values.idPlataforma),
       precio: values.precio === "" ? NaN : Number(values.precio),
-      stock: values.stock === "" ? NaN : Number(values.stock),
+      precioRentaDia: values.precioRentaDia.trim() === "" ? null : Number(values.precioRentaDia),
+      stockTotal: values.stockTotal === "" ? NaN : Number(values.stockTotal),
       stockMinimo: values.stockMinimo === "" ? NaN : Number(values.stockMinimo),
     };
-    const e = validate(data);
+    const e = validate(data, rented);
     setErrors(e);
     setServerError(null);
     if (Object.keys(e).length) return;
@@ -79,6 +84,10 @@ export function ProductForm({
     }
   };
 
+  const rented = initial?.rentadas ?? 0;
+  const totalNow = Number(values.stockTotal);
+  const availablePreview = Number.isInteger(totalNow) ? totalNow - rented : null;
+
   const categoryName = categories.find((c) => String(c.id) === values.idCategoria)?.nombre ?? "";
   const platformName = platforms.find((p) => String(p.id) === values.idPlataforma)?.nombre ?? "";
 
@@ -92,7 +101,7 @@ export function ProductForm({
             nombre={values.nombre || "Nombre del juego"}
             plataforma={platformName || "Plataforma"}
             categoria={categoryName}
-            agotado={values.stock === "0"}
+            agotado={availablePreview === 0}
             decorative
           />
           <p className="mt-2 text-center text-[11px] leading-snug text-faint">Vista previa de la portada</p>
@@ -105,8 +114,11 @@ export function ProductForm({
           <Field label="SKU" error={errors.sku} hint="Ej. PS5-ELDEN-RING">
             <input value={values.sku} onChange={set("sku")} maxLength={20} className={input(errors.sku) + " font-mono uppercase"} />
           </Field>
-          <Field label="Precio (MXN)" error={errors.precio}>
+          <Field label="Precio de venta (MXN)" error={errors.precio}>
             <input type="number" inputMode="decimal" min={0} step="0.01" value={values.precio} onChange={set("precio")} className={input(errors.precio)} />
+          </Field>
+          <Field label="Precio de renta por día (MXN)" error={errors.precioRentaDia} hint="Vacío si este juego no se renta">
+            <input type="number" inputMode="decimal" min={0} step="0.01" value={values.precioRentaDia} onChange={set("precioRentaDia")} placeholder="No se renta" className={input(errors.precioRentaDia)} />
           </Field>
           <Field label="Categoría" error={errors.idCategoria}>
             <select value={values.idCategoria} onChange={set("idCategoria")} className={input(errors.idCategoria)}>
@@ -128,8 +140,16 @@ export function ProductForm({
               ))}
             </select>
           </Field>
-          <Field label="Existencias" error={errors.stock}>
-            <input type="number" inputMode="numeric" min={0} step={1} value={values.stock} onChange={set("stock")} className={input(errors.stock)} />
+          <Field
+            label="Unidades totales"
+            error={errors.stockTotal}
+            hint={
+              initial
+                ? `Disponibles: ${availablePreview ?? "—"} · rentadas ahora: ${rented}`
+                : "Copias físicas de la tienda; al registrarlo todas están disponibles"
+            }
+          >
+            <input type="number" inputMode="numeric" min={0} step={1} value={values.stockTotal} onChange={set("stockTotal")} className={input(errors.stockTotal)} />
           </Field>
           <Field label="Stock mínimo" error={errors.stockMinimo} hint="Por debajo se marca para reabastecer">
             <input type="number" inputMode="numeric" min={0} step={1} value={values.stockMinimo} onChange={set("stockMinimo")} className={input(errors.stockMinimo)} />

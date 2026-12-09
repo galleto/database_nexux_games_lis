@@ -5,6 +5,7 @@
  */
 import oracledb from "oracledb";
 import { withConnection } from "../config/db";
+import { LOCAL_NOW } from "./shared";
 import type { ProductInput } from "../validation/productSchema";
 
 export interface Product {
@@ -15,8 +16,16 @@ export interface Product {
   categoria: string;
   idPlataforma: number;
   plataforma: string;
+  /** Precio de venta. */
   precio: number;
+  /** Precio de renta por dia; null = no se renta. */
+  precioRentaDia: number | null;
+  /** Unidades disponibles para vender o rentar. */
   stock: number;
+  /** Unidades fisicas de la tienda (incluye las rentadas). */
+  stockTotal: number;
+  /** Unidades que estan rentadas ahora (stockTotal - stock). */
+  rentadas: number;
   stockMinimo: number;
   fechaRegistro: Date;
 }
@@ -30,7 +39,9 @@ interface ProductRow {
   ID_PLATAFORMA: number;
   PLATAFORMA: string;
   PRECIO: number;
+  PRECIO_RENTA_DIA: number | null;
   STOCK: number;
+  STOCK_TOTAL: number;
   STOCK_MINIMO: number;
   FECHA_REGISTRO: Date;
 }
@@ -39,7 +50,8 @@ const SELECT_PRODUCTS = `
   SELECT P.ID_PRODUCTO, P.SKU, P.NOMBRE,
          P.ID_CATEGORIA,  C.NOMBRE  AS CATEGORIA,
          P.ID_PLATAFORMA, PL.NOMBRE AS PLATAFORMA,
-         P.PRECIO, P.STOCK, P.STOCK_MINIMO, P.FECHA_REGISTRO
+         P.PRECIO, P.PRECIO_RENTA_DIA, P.STOCK, P.STOCK_TOTAL,
+         P.STOCK_MINIMO, P.FECHA_REGISTRO
   FROM   PRODUCTOS P
   JOIN   CATEGORIAS  C  ON C.ID_CATEGORIA   = P.ID_CATEGORIA
   JOIN   PLATAFORMAS PL ON PL.ID_PLATAFORMA = P.ID_PLATAFORMA`;
@@ -54,7 +66,10 @@ function toProduct(r: ProductRow): Product {
     idPlataforma: r.ID_PLATAFORMA,
     plataforma: r.PLATAFORMA,
     precio: r.PRECIO,
+    precioRentaDia: r.PRECIO_RENTA_DIA,
     stock: r.STOCK,
+    stockTotal: r.STOCK_TOTAL,
+    rentadas: r.STOCK_TOTAL - r.STOCK,
     stockMinimo: r.STOCK_MINIMO,
     fechaRegistro: r.FECHA_REGISTRO,
   };
@@ -87,14 +102,19 @@ export async function findById(id: number): Promise<Product | null> {
   });
 }
 
-/** INSERT: el ID lo asigna la secuencia SEQ_PRODUCTOS mediante el trigger. */
+/**
+ * INSERT: el ID lo asigna la secuencia SEQ_PRODUCTOS mediante el trigger.
+ * Un producto nuevo no tiene rentas: disponible = total.
+ */
 export async function create(data: ProductInput): Promise<Product> {
   const newId = await withConnection(async (conn) => {
     const result = await conn.execute<unknown>(
       `INSERT INTO PRODUCTOS
-         (SKU, NOMBRE, ID_CATEGORIA, ID_PLATAFORMA, PRECIO, STOCK, STOCK_MINIMO)
+         (SKU, NOMBRE, ID_CATEGORIA, ID_PLATAFORMA, PRECIO, PRECIO_RENTA_DIA,
+          STOCK, STOCK_TOTAL, STOCK_MINIMO)
        VALUES
-         (:sku, :nombre, :idCategoria, :idPlataforma, :precio, :stock, :stockMinimo)
+         (:sku, :nombre, :idCategoria, :idPlataforma, :precio, :precioRentaDia,
+          :stockTotal, :stockTotal, :stockMinimo)
        RETURNING ID_PRODUCTO INTO :id`,
       {
         sku: data.sku,
@@ -102,7 +122,8 @@ export async function create(data: ProductInput): Promise<Product> {
         idCategoria: data.idCategoria,
         idPlataforma: data.idPlataforma,
         precio: data.precio,
-        stock: data.stock,
+        precioRentaDia: data.precioRentaDia,
+        stockTotal: data.stockTotal,
         stockMinimo: data.stockMinimo,
         id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
       },
@@ -114,16 +135,36 @@ export async function create(data: ProductInput): Promise<Product> {
   return (await findById(newId)) as Product;
 }
 
-/** UPDATE: devuelve null si el producto no existe. */
+/**
+ * UPDATE: devuelve null si el producto no existe.
+ * Se edita el total de unidades (compras o ajustes); el disponible se mueve
+ * en la misma cantidad. En Oracle el lado derecho del SET usa los valores
+ * anteriores, asi que STOCK + (:stockTotal - STOCK_TOTAL) aplica la diferencia.
+ * Si el nuevo total es menor que las unidades rentadas, el disponible quedaria
+ * negativo y CK_PRODUCTOS_STOCK rechaza el cambio (409).
+ */
 export async function update(id: number, data: ProductInput): Promise<Product | null> {
   const affected = await withConnection(async (conn) => {
     const result = await conn.execute(
       `UPDATE PRODUCTOS
           SET SKU = :sku, NOMBRE = :nombre, ID_CATEGORIA = :idCategoria,
               ID_PLATAFORMA = :idPlataforma, PRECIO = :precio,
-              STOCK = :stock, STOCK_MINIMO = :stockMinimo
+              PRECIO_RENTA_DIA = :precioRentaDia,
+              STOCK = STOCK + (:stockTotal - STOCK_TOTAL),
+              STOCK_TOTAL = :stockTotal,
+              STOCK_MINIMO = :stockMinimo
         WHERE ID_PRODUCTO = :id`,
-      { ...data, id },
+      {
+        sku: data.sku,
+        nombre: data.nombre,
+        idCategoria: data.idCategoria,
+        idPlataforma: data.idPlataforma,
+        precio: data.precio,
+        precioRentaDia: data.precioRentaDia,
+        stockTotal: data.stockTotal,
+        stockMinimo: data.stockMinimo,
+        id,
+      },
       { autoCommit: true },
     );
     return result.rowsAffected ?? 0;
@@ -143,22 +184,41 @@ export async function remove(id: number): Promise<boolean> {
   });
 }
 
-/** Indicadores del dashboard calculados por Oracle. */
+/** Indicadores del dashboard calculados por Oracle (inventario, ventas y rentas). */
 export async function stats() {
   return withConnection(async (conn) => {
     const result = await conn.execute<{
       TOTAL_PRODUCTOS: number;
       TOTAL_UNIDADES: number;
+      UNIDADES_FISICAS: number;
       VALOR_INVENTARIO: number;
       STOCK_BAJO: number;
       SIN_STOCK: number;
+      VENTAS: number;
+      INGRESOS_VENTAS: number;
+      RENTAS_ACTIVAS: number;
+      RENTAS_VENCIDAS: number;
+      UNIDADES_RENTADAS: number;
+      INGRESOS_RENTAS: number;
     }>(
-      `SELECT COUNT(*)                                        AS TOTAL_PRODUCTOS,
-              NVL(SUM(STOCK), 0)                              AS TOTAL_UNIDADES,
-              NVL(SUM(STOCK * PRECIO), 0)                     AS VALOR_INVENTARIO,
-              COUNT(CASE WHEN STOCK <= STOCK_MINIMO THEN 1 END) AS STOCK_BAJO,
-              COUNT(CASE WHEN STOCK = 0 THEN 1 END)           AS SIN_STOCK
-       FROM PRODUCTOS`,
+      `SELECT P.*,
+              (SELECT COUNT(*) FROM VENTAS)                         AS VENTAS,
+              (SELECT NVL(SUM(TOTAL), 0) FROM VENTAS)               AS INGRESOS_VENTAS,
+              (SELECT COUNT(*) FROM RENTAS WHERE ESTADO = 'ACTIVA') AS RENTAS_ACTIVAS,
+              (SELECT COUNT(*) FROM RENTAS
+                WHERE ESTADO = 'ACTIVA' AND TRUNC(${LOCAL_NOW}) > FECHA_LIMITE) AS RENTAS_VENCIDAS,
+              (SELECT NVL(SUM(D.CANTIDAD - D.CANTIDAD_DEVUELTA), 0)
+                 FROM DETALLE_RENTAS D JOIN RENTAS R ON R.ID_RENTA = D.ID_RENTA
+                WHERE R.ESTADO = 'ACTIVA')                         AS UNIDADES_RENTADAS,
+              (SELECT NVL(SUM(TOTAL + RECARGO), 0) FROM RENTAS
+                WHERE ESTADO <> 'CANCELADA')                       AS INGRESOS_RENTAS
+       FROM (SELECT COUNT(*)                                          AS TOTAL_PRODUCTOS,
+                    NVL(SUM(STOCK), 0)                                AS TOTAL_UNIDADES,
+                    NVL(SUM(STOCK_TOTAL), 0)                          AS UNIDADES_FISICAS,
+                    NVL(SUM(STOCK_TOTAL * PRECIO), 0)                 AS VALOR_INVENTARIO,
+                    COUNT(CASE WHEN STOCK <= STOCK_MINIMO THEN 1 END) AS STOCK_BAJO,
+                    COUNT(CASE WHEN STOCK = 0 THEN 1 END)             AS SIN_STOCK
+               FROM PRODUCTOS) P`,
     );
     const r = result.rows![0];
     const byPlatform = await conn.execute<{ PLATAFORMA: string; PRODUCTOS: number; UNIDADES: number }>(
@@ -172,9 +232,16 @@ export async function stats() {
     return {
       totalProductos: r.TOTAL_PRODUCTOS,
       totalUnidades: r.TOTAL_UNIDADES,
+      unidadesFisicas: r.UNIDADES_FISICAS,
       valorInventario: r.VALOR_INVENTARIO,
       stockBajo: r.STOCK_BAJO,
       sinStock: r.SIN_STOCK,
+      ventasRegistradas: r.VENTAS,
+      ingresosVentas: r.INGRESOS_VENTAS,
+      rentasActivas: r.RENTAS_ACTIVAS,
+      rentasVencidas: r.RENTAS_VENCIDAS,
+      unidadesRentadas: r.UNIDADES_RENTADAS,
+      ingresosRentas: r.INGRESOS_RENTAS,
       porPlataforma: (byPlatform.rows ?? []).map((x) => ({
         plataforma: x.PLATAFORMA,
         productos: x.PRODUCTOS,

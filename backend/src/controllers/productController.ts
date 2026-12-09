@@ -3,24 +3,9 @@ import type { Request, Response } from "express";
 import * as repo from "../repositories/productRepository";
 import { productSchema } from "../validation/productSchema";
 import { HttpError } from "../middleware/errorHandler";
+import { parseId, parseWith } from "../validation/common";
 
-function parseId(raw: unknown): number {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "El ID debe ser un entero positivo");
-  return id;
-}
-
-function parseBody(body: unknown) {
-  const parsed = productSchema.safeParse(body);
-  if (!parsed.success) {
-    throw new HttpError(
-      400,
-      "Datos invalidos",
-      parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
-    );
-  }
-  return parsed.data;
-}
+const parseBody = (body: unknown) => parseWith(productSchema, body);
 
 export async function list(req: Request, res: Response) {
   const search = typeof req.query.q === "string" ? req.query.q : undefined;

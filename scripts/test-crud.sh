@@ -31,10 +31,12 @@ unset KEY
 curl() { command curl -H @"$HDR" "$@"; }
 
 if [ "$TARGET" = local ]; then
-  PW=$(grep '^DB_PASSWORD=' backend/.env | cut -d= -f2-)
+  # ORACLE_CONTAINER y DB_PASSWORD permiten verificar contra otra base local de prueba.
+  PW=${DB_PASSWORD:-$(grep '^DB_PASSWORD=' backend/.env | cut -d= -f2-)}
+  CONTAINER=${ORACLE_CONTAINER:-nexus-oracle}
   oracle() { # ejecuta SQL en Oracle sin pasar por la aplicacion
     printf 'SET PAGESIZE 0 FEEDBACK OFF HEADING OFF\n%s\nEXIT\n' "$1" |
-      docker exec -i -e PW="$PW" nexus-oracle bash -c 'sqlplus -s "NEXUS_APP/$PW@localhost:1521/XEPDB1"' | sed '/^\s*$/d; s/^\s*//'
+      docker exec -i -e PW="$PW" "$CONTAINER" bash -c 'sqlplus -s "NEXUS_APP/$PW@localhost:1521/XEPDB1"' | sed '/^\s*$/d; s/^\s*//'
   }
 else
   # node se instala con nvm: cargarlo si no esta en el PATH.

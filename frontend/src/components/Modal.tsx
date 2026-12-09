@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 /** Modal accesible basado en <dialog> nativo (Esc para cerrar, foco atrapado). */
@@ -18,6 +18,7 @@ export function Modal({
   width?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const d = ref.current;
@@ -29,6 +30,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault();
@@ -39,7 +41,7 @@ export function Modal({
       {open && (
         <>
           <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line-soft bg-deep px-6 py-4">
-            <h2 className="font-display text-base font-semibold text-ink">{title}</h2>
+            <h2 id={titleId} className="font-display text-base font-semibold text-ink">{title}</h2>
             <button onClick={onClose} aria-label="Cerrar" className="rounded-md p-1.5 text-mute transition-colors hover:bg-raise hover:text-ink">
               <X size={18} />
             </button>

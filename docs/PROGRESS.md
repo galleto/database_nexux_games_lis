@@ -1,7 +1,7 @@
 # Progreso de NEXUS GAMES
 
-**Última actualización:** 2026-12-09, ~11:15 (CST)
-**Fase actual:** cierre para entrega. Sistema desplegado (Vercel + Render + Oracle Cloud), pruebas ejecutadas y manual definitivo generado.
+**Última actualización:** 2026-12-09, ~15:40 (CST)
+**Fase actual:** ventas y rentas implementadas. **Oracle Cloud ya está migrado (8 tablas)**; falta publicar el código nuevo en Render y después en Vercel (ver «Próxima acción»).
 
 ## Estado del despliegue
 
@@ -9,7 +9,7 @@
 |---|---|---|---|
 | Frontend | Vercel | https://database-nexux-games-lis.vercel.app | 2026-12-09 11:05: responde 401 con `WWW-Authenticate: Basic realm="NEXUS GAMES"` (sitio publicado, proxy activo). No se inició sesión desde la terminal: las credenciales de producción son distintas de las locales |
 | Backend | Render | https://nexus-games-api.onrender.com | 2026-12-09 11:05: `/api/healthz` 200; `/api/products` 401 sin clave. La conexión Render → Oracle la confirmó el usuario en el log del servicio («Conexion verificada como NEXUS_APP») tras corregir la contraseña del wallet |
-| Base de datos | Oracle Cloud, Autonomous Database `NEXUSGAMES` (26ai, `us-phoenix-1`) | Sin URL pública | 2026-12-09 11:05, solo lectura como `NEXUS_APP`: 19 productos (18 del catálogo + ID 31), 0 registros `NX-TEST` |
+| Base de datos | Oracle Cloud, Autonomous Database `NEXUSGAMES` (26ai, `us-phoenix-1`) | Sin URL pública | 2026-12-09 15:15: migración 06 + 07 aplicada y verificada (`migracion-ventas-rentas-cloud.txt`): 8 tablas, 23 índices, 6 secuencias, 7 triggers, 80 restricciones validadas, 0 objetos inválidos; 19 productos idénticos al respaldo previo, ID 31 intacto (sin precio de renta). Respaldo lógico previo en `~/.local/share/nexus-games/backups/` (fuera del repositorio) |
 
 **Registro ID 31 (`PC-SLP`, «Soy la prueba»):** lo creó el usuario el 2026-12-09 a las 10:32 CST y **se conserva**. No forma parte de las pruebas automatizadas.
 
@@ -39,12 +39,20 @@ Las escrituras desde la **interfaz** se probaron contra Oracle XE local, que tie
 | Seguridad para producción | IMPLEMENTADA Y DESPLEGADA: Basic Auth en el frontend (`src/proxy.ts`); `x-api-key` exigida por Express salvo en `/api/healthz`; límite de peticiones (120/min, 30 escrituras/min); la API no arranca en la nube sin `API_KEY`; el build falla sin `BACKEND_URL`. Pruebas: `prueba-seguridad.txt` (29/29, con escrituras) y `prueba-seguridad-v2.txt` (26/26, `SKIP_WRITES=1`) |
 | Health check y diagnóstico Oracle por etapas | IMPLEMENTADOS Y DESPLEGADOS (commits `31369bc` y `344c3a4`). `/api/healthz` responde sin consultar Oracle. En Render, el diagnóstico detectó `ERR_OSSL_BAD_DECRYPT` en la etapa 2 (contraseña del wallet mal capturada); el usuario la corrigió. Evidencia local `diagnostico-oracle.txt`, excluida de Git |
 | Manual técnico definitivo | GENERADO Y VERIFICADO (2026-12-09). 17 capítulos más anexos, identidad visual inspirada en Oracle, índice con páginas, índices de figuras y tablas. Sin marcadores pendientes ni texto fuera de márgenes; las 20 referencias respondieron 200; sin secretos ni el nombre interno de la base. Generador: `scripts/build-manual.js` |
+| Ventas y rentas (solicitud de la profesora) | IMPLEMENTADO; Oracle Cloud MIGRADO (2026-12-09). Clientes, ventas, rentas por día, devoluciones totales/parciales y cancelaciones: API (`/api/clients`, `/api/sales`, `/api/rentals`) e interfaz (Clientes, Ventas, Rentas, Inicio con 8 indicadores). Probado contra Oracle Cloud con el código nuevo: 56/56 (`prueba-operaciones-cloud.txt`), CRUD de productos OK (`prueba-crud-cloud-v3.txt`), 6 páginas OK (`prueba-ui-ventas-rentas.txt`); en XE desechable: 56/56 con recargo por atraso y flujo de interfaz 8/8. PENDIENTE: deploy de Render y luego Vercel |
 | Proveedores, almacenes, movimientos | FUERA DEL ALCANCE de esta entrega (trabajo futuro) |
 
 ## Pruebas ejecutadas (todas con resultado real)
 
 | Prueba | Base | Resultado | Evidencia |
 |---|---|---|---|
+| Migración 06 + 07 (`npm run cloud:migrate -- --apply`) con respaldo previo y verificación | Cloud | OK: 80 restricciones, productos sin cambios, ID 31 intacto | `migracion-ventas-rentas-cloud.txt` |
+| `test-operations.ts`: clientes, ventas, rentas, devoluciones, cancelación, rollback, concurrencia (8 por la última unidad: 1 OK, 7 × 409), invariantes | Cloud | 56/56; 0 registros de prueba restantes | `prueba-operaciones-cloud.txt` |
+| Ídem con recargo por atraso (`ALLOW_BACKDATE=1`) | XE desechable | 56/56 | `prueba-operaciones-local.txt` |
+| `DB_ENV=cloud scripts/test-crud.sh` con la API nueva | Cloud | OK; 19 productos | `prueba-crud-cloud-v3.txt` |
+| Interfaz (build de producción): 6 páginas, solo lectura | Cloud | 6/6, sin errores de consola | `prueba-ui-ventas-rentas.txt` |
+| Interfaz con escrituras: cliente, venta, renta, devolución, cancelación, cliente con historial | XE desechable | 8/8 | `prueba-ui-ventas-rentas.txt` |
+| Typecheck y build de backend y frontend (`next build`: 7 rutas) | | OK | Ejecución del 2026-12-09 |
 | `npm run test:cloud` (mTLS, `NEXUS_APP`) | Cloud | OK, 465 ms | `esquema-cloud.txt` |
 | `DB_ENV=cloud scripts/test-crud.sh` | Cloud | 13/13; 0 registros de prueba restantes | `prueba-crud-cloud.txt` |
 | `scripts/ui-e2e.js` con `READONLY=1` | Cloud | 9/9; datos idénticos antes y después | `prueba-ui-e2e-cloud.txt` |
@@ -69,11 +77,13 @@ Las escrituras desde la **interfaz** se probaron contra Oracle XE local, que tie
 
 ## Pendientes reales
 
+0. **Deploy del código de ventas y rentas** (Render primero, luego Vercel; ver «Próxima acción»). Mientras Render tenga el código anterior, **no editar productos** en el sitio publicado: el backend anterior escribe `STOCK` sin `STOCK_TOTAL`.
+
 1. **Verificación con sesión iniciada en el sitio publicado.** Abrir https://database-nexux-games-lis.vercel.app con las credenciales de producción y confirmar el diseño actual y el indicador «Oracle conectado». Desde la terminal solo se verificó sin credenciales.
 2. **Hallazgo menor:** el error `NJS-530` (DNS) no se traduce a 503; la API responde un error genérico. No afecta al funcionamiento normal; corregirlo requiere un nuevo deploy.
 3. **Recomendado:** cambiar la contraseña de ADMIN en OCI, porque se compartió en un chat.
 
 ## Próxima acción
 
-1. Revisar los cambios en GitHub Desktop y hacer commit y push (lo hace el usuario).
+1. Publicar ventas y rentas sin cortes (lo hace el usuario): commit 1 con `backend/`, `database/`, `scripts/` y `docs/` → push → Render *Manual Deploy* → comprobar `/api/healthz`; después commit 2 con `frontend/` → push (Vercel publica solo).
 2. Ensayar la demostración: abrir la aplicación un minuto antes (arranque en frío de Render) y seguir el capítulo 10 del manual (funcionamiento) y el 13 (ejecución local).

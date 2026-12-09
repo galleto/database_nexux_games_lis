@@ -5,7 +5,7 @@
  *   npm i marked mermaid playwright pdf-lib
  *   npm i @fontsource/ibm-plex-sans @fontsource/ibm-plex-sans-condensed @fontsource/ibm-plex-mono   (opcional)
  * Uso: NODE_PATH=/ruta/node_modules node scripts/build-manual.js
- * Si existe `pdftotext` (poppler), el indice incluye numeros de pagina (dos pasadas).
+ * Si existe `pdftotext` (poppler), el indice incluye numeros de pagina (pasadas hasta que coinciden).
  *
  * Convenciones del Markdown:
  *   <section class="portada">...</section>   portada (pagina sin encabezado ni numero)
@@ -109,6 +109,10 @@ img[alt*="movil" i] { max-height: 190mm; }
 /* Diagramas Mermaid */
 pre.mermaid { background: ${C.white}; border: 0.75pt solid ${C.rule}; border-left: 0.75pt solid ${C.rule}; border-radius: 3px; padding: 12px; text-align: center; color: ${C.ink}; margin: 8px 0 0; }
 pre.mermaid svg { max-width: 100%; max-height: 112mm; height: auto; }
+pre.mermaid.er { break-inside: avoid; padding: 6px; }
+.salto { break-before: page; height: 0; margin: 0; }
+pre.mermaid.er svg { max-height: 205mm; }
+p.formula { text-align: center; font-size: 12pt; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
 
 /* Diagrama de arquitectura (HTML) */
 .arq { border: 0.75pt solid ${C.rule}; border-radius: 3px; padding: 12px 12px 10px; margin: 8px 0 0; break-inside: avoid; }
@@ -143,7 +147,7 @@ pre.mermaid svg { max-width: 100%; max-height: 112mm; height: auto; }
 .toc .dots { flex: 1 1 auto; border-bottom: 0.8pt dotted #a8a8a8; transform: translateY(-3px); min-width: 10mm; }
 .toc .p { min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
 .indice h2 { border: none; margin-top: 16px; }
-.pg-mark { position: absolute; font-size: 1px; color: #fff; line-height: 0; white-space: nowrap; }
+.pg-mark { display: inline-block; width: 0; height: 0; overflow: visible; vertical-align: top; font-size: 1px; color: #fff; line-height: 0; white-space: nowrap; }
 `;
 
 const coverCss = `
@@ -242,11 +246,20 @@ function build(pages) {
   body = body.replace(/<pre><code class="language-(ts|js|bash|dotenv)">([\s\S]*?)<\/code><\/pre>/g, (_, l, c) => `<pre><code class="language-${l}">${l === 'bash' || l === 'dotenv' ? c.replace(/(^|\s)(#.*)$/gm, '$1<span class="c">$2</span>') : hlTs(c)}</code></pre>`);
 
   // Indice
-  const pg = (e) => (pages && pages[e.k] ? String(pages[e.k]) : '');
+  // Chromium puede pintar la marca en la pagina anterior cuando empuja el titulo a la siguiente
+  // (break-after: avoid). Si el texto visible no esta en la pagina de la marca y si en la siguiente, se usa esa.
+  const settle = (p, key) => {
+    if (!p || !pages.texts || !key) return p;
+    const norm = key.replace(/\s+/g, '');
+    return !pages.texts[p - 1]?.includes(norm) && pages.texts[p]?.includes(norm) ? p + 1 : p;
+  };
+  const pg = (e) => (pages && pages[e.k] ? String(settle(pages[e.k], e.lvl === 2 && e.n ? `${e.n} ${e.t}` : e.t)) : '');
   const li = (e) => `<li class="l${e.lvl}"><span class="n">${e.n}</span><span class="t">${esc(e.t)}</span><span class="dots"></span><span class="p">${pg(e)}</span></li>`;
   const figPage = (id) => {
     if (!pages) return '';
-    const p = pages[`fig:${id}`]; return p ? String(p) : '';
+    const list = id.startsWith('f-') ? figs : tabs; const i = list.findIndex((x) => x.id === id);
+    const key = `${id.startsWith('f-') ? 'Figura' : 'Tabla'} ${i + 1}.${list[i].text.slice(0, 40)}`;
+    const p = settle(pages[`fig:${id}`], key); return p ? String(p) : '';
   };
   const indice = `<div class="indice"><span class="pg-mark">@@PINDICE@@</span><h1 class="titulo-indice">Índice</h1><div class="regla"></div>
 <ul class="toc">${toc.map(li).join('')}</ul>
@@ -258,7 +271,7 @@ function build(pages) {
   body = body.replace(/<p class="(fig|tab)" id="([^"]+)">/g, (m, _k, id) => `${m}<span class="pg-mark">@@F${id}@@</span>`);
 
   // En la pasada final se quitan las marcas: son absolutas y de tamano cero, asi que no mueven nada
-  if (pages) body = body.replace(/<span class="pg-mark">@@[^<]*@@<\/span>/g, '');
+  // Las marcas se conservan en todas las pasadas (invisibles): asi la maquetacion medida es la misma que la final
 
   const mermaidInit = {
     startOnLoad: false, theme: 'base', securityLevel: 'loose',
@@ -325,12 +338,15 @@ function findPages(pdfFile) {
   try {
     const text = execFileSync('pdftotext', ['-raw', pdfFile, '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const pages = {};
+    const texts = [];
     text.split('\f').forEach((raw, i) => {
+      texts[i] = raw.replace(/\s+/g, '');
       // Con letra de 1 px, pdftotext separa los caracteres de la marca con espacios
       const t = raw.replace(/@@([^@]{0,200})@@/g, (_, x) => `@@${x.replace(/\s+/g, '')}@@`);
       for (const m of t.matchAll(/@@P(\d+)@@/g)) pages[m[1]] ??= i + 1;
       for (const m of t.matchAll(/@@F([\w-]+)@@/g)) pages[`fig:${m[1]}`] ??= i + 1;
     });
+    Object.defineProperty(pages, 'texts', { value: texts, enumerable: false });
     return pages;
   } catch {
     console.warn('Aviso: pdftotext no disponible; el indice se genera sin numeros de pagina.');
@@ -344,14 +360,22 @@ function findPages(pdfFile) {
   const tmpBody = path.join(DIR, '.cuerpo.pdf');
   try {
     // Pasada 1: localizar paginas. Pasada 2: indice con numeros (el formato del indice no cambia el flujo).
+    // Se repite hasta que los numeros del indice coinciden con las paginas reales (maximo 4 pasadas)
     let built = build(null);
     await renderPdf(browser, built.html, tmpBody, true);
-    const pages = findPages(tmpBody);
-    if (pages) {
+    let pages = findPages(tmpBody);
+    for (let pass = 2; pages && pass <= 4; pass++) {
       built = build(pages);
+      await renderPdf(browser, built.html, tmpBody, true);
+      const now = findPages(tmpBody);
+      const same = JSON.stringify(now) === JSON.stringify(pages);
+      pages = now;
+      if (same) break;
+      if (pass === 4) console.warn('Aviso: el indice no se estabilizo tras 4 pasadas.');
+    }
+    if (pages) {
       const missing = built.toc.filter((e) => !pages[e.k]).length;
       if (missing) console.warn(`Aviso: ${missing} entradas del indice sin pagina localizada.`);
-      await renderPdf(browser, built.html, tmpBody, true);
     }
     await renderPdf(browser, built.coverHtml, tmpCover, false);
 

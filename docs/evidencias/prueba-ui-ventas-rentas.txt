@@ -1,0 +1,25 @@
+# Interfaz (build de producción): carga de las 6 páginas, solo lectura
+# Fecha: 2026-12-09. Base: Oracle Cloud. Ejecutado por: Playwright
+# Sin secretos: claves, contraseñas y wallet no aparecen.
+
+OK  / (texto "Ingresos por rentas")
+OK  /productos (texto "Soy la prueba")
+OK  /clientes (texto "Clientes")
+OK  /ventas (texto "Videojuegos")
+OK  /rentas (texto "Rentas y devoluciones")
+OK  /arquitectura (texto "DETALLE_RENTAS")
+Inicio: Productos registrados | 19 | Filas en PRODUCTOS | Unidades disponibles | 333 | SUM(STOCK) · 333 físicas | Ventas registradas | 0 | Filas en VENTAS | Ingresos por ventas | $0.00 | SUM(VENTAS.TOTAL) | Rentas activas | 0 | 0 unidades fuera · 0 vencidas | Ingresos por rentas | $0.00 | TOTAL + RECARGO, sin canceladas | Valor del inventario | $298,879.00 | SUM(STOCK_TOTAL × PRECIO) | Por reabastecer | 5 | 0 agotados
+Errores de consola: ninguno
+
+# Flujo con escrituras desde la interfaz (Oracle XE desechable):
+Inventario inicial PS5-ELDEN-RING: 13 disponibles de 13
+[OK] Cliente registrado desde la interfaz
+[OK] Venta: STOCK 13->11, STOCK_TOTAL 13->11
+[OK] Renta: STOCK 11->10, STOCK_TOTAL sin cambio (11)
+[OK] Devolución: STOCK 10->11
+[OK] Renta devuelta sin botón Devolver (no se puede devolver dos veces)
+[OK] Cancelación: STOCK vuelve a 11
+[OK] Cliente con historial: la interfaz no permite eliminarlo
+[OK] Errores de página: ninguno
+
+Resultado: 8/8. TAG=51656166

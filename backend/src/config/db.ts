@@ -79,7 +79,7 @@ export function describeOracleError(err: unknown): string {
 /** Codigos que indican que Oracle no esta disponible (red, timeout, pool agotado). */
 export function isOracleUnavailable(err: unknown): boolean {
   const e = err as { code?: string; errorNum?: number };
-  if (e.code && /^NJS-(040|500|501|503|510|511|521)$/.test(e.code)) return true;
+  if (e.code && /^NJS-(040|500|501|503|510|511|521|530)$/.test(e.code)) return true;
   return !!e.errorNum && [12170, 12514, 12541, 12543, 12545, 12547, 12560, 12506].includes(e.errorNum);
 }
 
@@ -118,6 +118,29 @@ export async function withConnection<T>(
   } finally {
     await conn.close();
   }
+}
+
+/**
+ * Ejecuta varias sentencias como UNA transaccion: todas usan la misma
+ * conexion con autoCommit desactivado (valor predeterminado del driver).
+ * - Si fn termina bien: COMMIT y se devuelve su resultado.
+ * - Si fn lanza cualquier error: ROLLBACK y el error se propaga.
+ * Asi el encabezado, los renglones y el inventario se confirman o se
+ * revierten juntos; nunca queda una operacion a medias.
+ */
+export async function withTransaction<T>(
+  fn: (conn: oracledb.Connection) => Promise<T>,
+): Promise<T> {
+  return withConnection(async (conn) => {
+    try {
+      const result = await fn(conn);
+      await conn.commit();
+      return result;
+    } catch (err) {
+      await conn.rollback().catch(() => undefined);
+      throw err;
+    }
+  });
 }
 
 export async function closePool(): Promise<void> {
