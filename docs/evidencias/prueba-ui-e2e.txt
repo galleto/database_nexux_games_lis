@@ -1,0 +1,10 @@
+[OK] Dashboard cargado con datos de Oracle
+[OK] SELECT: listado mostrado
+[OK] Validacion de formulario visible
+[OK] INSERT por UI. Oracle: 18 | NX-PS5-0099 | Neon Frontier | 1599.9 | 15
+[OK] Error ORA-00001 traducido y mostrado en UI
+[OK] UPDATE por UI. Oracle: Neon Frontier: Deluxe Edition | 1899 | 40
+[OK] Busqueda filtrada en Oracle
+[OK] DELETE por UI. Filas en Oracle con ese SKU: 0
+[OK] Vista movil
+UI E2E: TODAS LAS PRUEBAS PASARON

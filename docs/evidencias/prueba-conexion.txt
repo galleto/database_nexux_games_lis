@@ -1,0 +1,9 @@
+Conexion exitosa
+  Driver   : node-oracledb 26.1.0 (modo Thin)
+  Servidor : Oracle 21.3.0.0.0
+Primeros registros de PRODUCTOS:
+  1	Iron Horizon	(stock 42)
+  2	Iron Horizon	(stock 18)
+  3	Chronicles of Veyra	(stock 65)
+  4	Chronicles of Veyra	(stock 4)
+  5	Sector Zero: Breach	(stock 30)

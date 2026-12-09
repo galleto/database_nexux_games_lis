@@ -1,0 +1,86 @@
+
+TABLE_NAME
+------------
+CATEGORIAS
+PLATAFORMAS
+PRODUCTOS
+
+
+TABLE_NAME   CONSTRAINT_NAME		C SEARCH_CONDITION_VC
+------------ -------------------------- - -------------------------------------------------------
+CATEGORIAS   NN_CATEGORIAS_NOMBRE	C "NOMBRE" IS NOT NULL
+CATEGORIAS   PK_CATEGORIAS		P
+CATEGORIAS   UQ_CATEGORIAS_NOMBRE	U
+PLATAFORMAS  NN_PLATAFORMAS_FABRICANTE	C "FABRICANTE" IS NOT NULL
+PLATAFORMAS  NN_PLATAFORMAS_NOMBRE	C "NOMBRE" IS NOT NULL
+PLATAFORMAS  PK_PLATAFORMAS		P
+PLATAFORMAS  UQ_PLATAFORMAS_NOMBRE	U
+PRODUCTOS    CK_PRODUCTOS_PRECIO	C PRECIO >= 0
+PRODUCTOS    CK_PRODUCTOS_SKU_FORMATO	C REGEXP_LIKE(SKU, '^[A-Z0-9-]{4,20}$')
+PRODUCTOS    CK_PRODUCTOS_STOCK 	C STOCK >= 0
+PRODUCTOS    CK_PRODUCTOS_STOCK_MIN	C STOCK_MINIMO >= 0
+PRODUCTOS    NN_PRODUCTOS_CATEGORIA	C "ID_CATEGORIA" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_FECHA 	C "FECHA_REGISTRO" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_NOMBRE	C "NOMBRE" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_PLATAFORMA	C "ID_PLATAFORMA" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_PRECIO	C "PRECIO" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_SKU		C "SKU" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_STOCK 	C "STOCK" IS NOT NULL
+PRODUCTOS    NN_PRODUCTOS_STOCK_MIN	C "STOCK_MINIMO" IS NOT NULL
+PRODUCTOS    PK_PRODUCTOS		P
+PRODUCTOS    FK_PRODUCTOS_CATEGORIA	R
+PRODUCTOS    FK_PRODUCTOS_PLATAFORMA	R
+PRODUCTOS    UQ_PRODUCTOS_SKU		U
+
+23 rows selected.
+
+
+TABLE_NAME   CONSTRAINT_NAME		TABLA_REFERENCIADA
+------------ -------------------------- ------------------
+PRODUCTOS    FK_PRODUCTOS_CATEGORIA	CATEGORIAS
+PRODUCTOS    FK_PRODUCTOS_PLATAFORMA	PLATAFORMAS
+
+
+SEQUENCE_NAME															 LAST_NUMBER
+-------------------------------------------------------------------------------------------------------------------------------- -----------
+SEQ_CATEGORIAS																   8
+SEQ_PLATAFORMAS 															   5
+SEQ_PRODUCTOS																  23
+
+
+TRIGGER_NAME	     TABLE_NAME   STATUS
+-------------------- ------------ --------
+TRG_CATEGORIAS_ID    CATEGORIAS   ENABLED
+TRG_PLATAFORMAS_ID   PLATAFORMAS  ENABLED
+TRG_PRODUCTOS_ID     PRODUCTOS	  ENABLED
+
+
+TABLA		  TOTAL
+------------ ----------
+CATEGORIAS	      7
+PLATAFORMAS	      4
+PRODUCTOS	     10
+
+
+ID_PRODUCTO SKU 	 NOMBRE 		CATEGORIA    PLATAFORMA 	    PRECIO	STOCK FECHA_REGISTRO
+----------- ------------ ---------------------- ------------ ------------------ ---------- ---------- ------------------
+	  1 NX-PS5-0001  Iron Horizon		Accion	     PlayStation 5	      1399	   42 09-DEC-26
+	  2 NX-XBX-0002  Iron Horizon		Accion	     Xbox Series X|S	      1399	   18 09-DEC-26
+	  3 NX-PC-0003	 Chronicles of Veyra	RPG	     PC 		       999	   65 09-DEC-26
+	  4 NX-PS5-0004  Chronicles of Veyra	RPG	     PlayStation 5	      1299	    4 09-DEC-26
+	  5 NX-XBX-0005  Sector Zero: Breach	Shooter      Xbox Series X|S	      1199	   30 09-DEC-26
+	  6 NX-PC-0006	 Sector Zero: Breach	Shooter      PC 		       899	    0 09-DEC-26
+	  7 NX-NS2-0007  Pixel Cup Manager 27	Deportes     Nintendo Switch 2	      1099	   25 09-DEC-26
+	  8 NX-PS5-0008  Apex Drift Unlimited	Carreras     PlayStation 5	      1249	   12 09-DEC-26
+	  9 NX-PC-0009	 Dominion of Ash	Estrategia   PC 		       749	   50 09-DEC-26
+	 10 NX-NS2-0010  Moss & Lantern 	Plataformas  Nintendo Switch 2	       899	    7 09-DEC-26
+
+10 rows selected.
+
+
+SKU	     NOMBRE			 STOCK STOCK_MINIMO
+------------ ---------------------- ---------- ------------
+NX-PC-0006   Sector Zero: Breach	     0		  8
+NX-PS5-0004  Chronicles of Veyra	     4		 10
+NX-NS2-0010  Moss & Lantern		     7		  8
+

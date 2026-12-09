@@ -1,0 +1,49 @@
+# Progreso de NEXUS GAMES
+
+**Última actualización:** 2026-12-09, ~05:10 (CST)
+**Fase actual:** listo para entrega (código, pruebas y manual completos).
+
+## Requisitos de la rúbrica
+
+| Requisito | Peso | Estado | Evidencia |
+|---|---:|---|---|
+| Esquema correcto | 25% | **IMPLEMENTADO Y PROBADO** | `database/01..03`, `docs/evidencias/verificacion-esquema.txt` |
+| Conexión con una tabla | 50% | **IMPLEMENTADO Y PROBADO** | `docs/evidencias/prueba-conexion.txt`, `health.json`, captura 02 |
+| Insertar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §2, `prueba-ui-e2e.txt`, capturas 04–05 |
+| Modificar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §3, capturas 07–08 |
+| Borrar registro | 8.3% | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §5, capturas 10–11 |
+| Consultar (SELECT) | extra | **IMPLEMENTADO Y PROBADO** | `prueba-crud-api.txt` §1, captura 09 (búsqueda) |
+| Manual | obligatorio | **IMPLEMENTADO** · portada con datos definitivos | `docs/manual/MANUAL.md` (+ PDF) |
+
+## Otros entregables
+
+| Elemento | Estado |
+|---|---|
+| Interfaz web (dashboard, productos, modales, mensajes) | IMPLEMENTADO Y PROBADO (prueba UI con navegador headless) |
+| Validaciones frontend/backend/Oracle | IMPLEMENTADO Y PROBADO |
+| Diseño responsive | IMPLEMENTADO Y PROBADO (captura 12, 390 px) |
+| Oracle Cloud (Autonomous DB) | CONEXIÓN PROBADA (2026-12-09): `npm run test:cloud` conectó por mTLS en modo Thin a ADB `NEXUSGAMES` (Oracle 23.26.4.1.0, que es 26ai) como ADMIN; `SELECT 1 FROM DUAL` correcto (evidencia: `docs/evidencias/prueba-conexion-cloud.txt`). CRUD PROBADO EN LA NUBE (2026-12-09). **Catálogo de videojuegos reales aplicado** con `npm run cloud:catalog -- --apply` (`database/05_catalogo_real.sql`): 10 UPDATE que conservan los IDs 1–10 y 8 INSERT (IDs 14–21), en una transacción y sin DELETE, DROP, TRUNCATE ni cambios de estructura. Resultado: 18 productos, 0 SKUs `NX-`, 0 duplicados y 18/18 relaciones válidas. Categorías y plataformas sin cambios; 23/23 restricciones habilitadas. La segunda ejecución afectó 0 filas (idempotente). La API devuelve los juegos reales y la búsqueda funciona. `test-crud.sh` en la nube pasó 13/13. Evidencias: `catalogo-real-cloud.txt` y `prueba-crud-cloud.txt`. El XE local conserva el catálogo ficticio, intacto a propósito. PENDIENTE: capturas del manual y despliegue público |
+| Despliegue público | PENDIENTE (P2) |
+| Proveedores, almacenes, movimientos | PENDIENTE (P2) |
+
+## Pruebas ejecutadas (todas con resultado real)
+
+1. `npm run test:connection`: conexión directa y SELECT a PRODUCTOS → OK.
+2. `scripts/test-crud.sh`: 11 verificaciones por API y comprobación directa en SQL*Plus → TODAS OK.
+3. `scripts/ui-e2e.js`: CRUD desde la interfaz con Playwright y verificación en Oracle → TODAS OK.
+4. Recreación del esquema desde cero (`reset_schema.sql` + 01–03) → OK.
+5. `tsc --noEmit` (backend) y `next build` (frontend) → sin errores.
+
+## Problemas encontrados y solución
+
+| Problema | Causa | Solución |
+|---|---|---|
+| SQL*Plus pidió "Enter value for lantern" al cargar datos | `&` es carácter de sustitución en SQL*Plus | `SET DEFINE OFF` al inicio de `03_seed_data.sql` |
+| Script de prueba comparaba "10" con "\t10" | SQL*Plus alinea números con tabuladores | Limpiar espacios con `tr -d '[:space:]'` |
+| El selector de "Plataforma" coincidía con la categoría "Plataformas" | Las etiquetas envolvían el `<select>` y su texto accesible incluía las opciones | `label htmlFor` + `id` (mejora de accesibilidad) |
+| Los errores del formulario seguían visibles después de corregir el campo | El estado de errores no se limpiaba | Limpiar el error del campo al editarlo |
+
+## Próxima acción
+1. Portada completada (TecNM Campus Saltillo; integrantes y grupo). Los videos son opcionales y no se incluirán.
+2. Ensayar la demo con `docs/manual/MANUAL.md` §11 (Ejecución).
+3. Hacer commit y push (lo hace el usuario).

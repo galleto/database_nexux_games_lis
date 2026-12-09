@@ -1,0 +1,37 @@
+{
+  "name": "nexus-games-backend",
+  "version": "1.0.0",
+  "description": "API REST de NEXUS GAMES conectada a Oracle Database (node-oracledb)",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test:connection": "tsx scripts/test-connection.ts",
+    "test:cloud": "tsx scripts/test-cloud-connection.ts",
+    "cloud:setup": "tsx scripts/cloud-setup.ts",
+    "cloud:seed": "tsx scripts/cloud-seed.ts",
+    "cloud:catalog": "tsx scripts/cloud-catalog.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "oracledb": "^26.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/oracledb": "^26.0.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

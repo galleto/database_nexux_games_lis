@@ -1,0 +1,11 @@
+# npm run test:cloud (2026-12-09 06:42 CST)
+Prueba de conexion a Oracle Autonomous Database
+  Driver  : node-oracledb 26.1.0 (modo Thin)
+  Alias   : nexusgames_tp
+Conexion exitosa (479 ms)
+  SELECT 1 FROM DUAL -> 1
+  Base de datos : GD59B14E4CC18FF_NEXUSGAMES
+  Usuario       : ADMIN
+  Servicio      : GD59B14E4CC18FF_NEXUSGAMES_tp.adb.oraclecloud.com
+  Servidor      : Oracle 23.26.4.1.0
+Conexion cerrada

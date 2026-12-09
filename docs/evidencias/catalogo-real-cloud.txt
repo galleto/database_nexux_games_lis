@@ -1,0 +1,94 @@
+# Catalogo de videojuegos reales en Oracle Cloud (2026-12-09 07:08 CST)
+
+## 1. npm run cloud:catalog -- --check (solo lectura)
+Conectado a Oracle Cloud como NEXUS_APP (DB_ENV=cloud)
+Antes  : PRODUCTOS=10 | ficticios=10/10 | reales=0/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Estado: INICIAL (se aplicara)
+Condiciones previas OK. Esperado tras --apply: PRODUCTOS=18, ficticios=0, reales=18.
+
+## 2. npm run cloud:catalog -- --apply
+Conectado a Oracle Cloud como NEXUS_APP (DB_ENV=cloud)
+Antes  : PRODUCTOS=10 | ficticios=10/10 | reales=0/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Estado: INICIAL (se aplicara)
+Despues: PRODUCTOS=18 | ficticios=0/10 | reales=18/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Filas afectadas: 10 UPDATE, 8 INSERT. COMMIT realizado.
+exit=0
+
+## 3. Segunda ejecucion: npm run cloud:catalog -- --apply (idempotencia)
+Conectado a Oracle Cloud como NEXUS_APP (DB_ENV=cloud)
+Antes  : PRODUCTOS=18 | ficticios=0/10 | reales=18/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Estado: APLICADO (debe afectar 0 filas)
+Despues: PRODUCTOS=18 | ficticios=0/10 | reales=18/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Filas afectadas: 0 UPDATE, 0 INSERT. COMMIT realizado.
+exit=0
+
+## 4. Verificacion directa en Oracle Cloud (db-query.ts, solo SELECT, como NEXUS_APP)
+Sesion: NEXUS_APP @ GD59B14E4CC18FF_NEXUSGAMES
+
+ID|SKU|NOMBRE|CATEGORIA|PLATAFORMA|PRECIO|STOCK|STOCK_MINIMO
+1|NS2-ZELDA-TOTK|The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition|Accion|Nintendo Switch 2|1599|24|8
+2|PS5-ELDEN-RING|Elden Ring|RPG|PlayStation 5|1199|15|6
+3|PC-MINECRAFT|Minecraft|Accion|PC|599|60|10
+4|PS5-CYBERPUNK-2077|Cyberpunk 2077|RPG|PlayStation 5|1099|9|5
+5|PC-RDR2|Red Dead Redemption 2|Accion|PC|1099|4|6
+6|PS5-GOW-RAGNAROK|God of War Ragnarök|Accion|PlayStation 5|1399|18|6
+7|PC-HOLLOW-KNIGHT|Hollow Knight|Plataformas|PC|269|35|8
+8|PS5-RE4|Resident Evil 4|Shooter|PlayStation 5|899|0|5
+9|PC-BALDURS-GATE-3|Baldur's Gate 3|RPG|PC|1199|12|5
+10|XBX-FORZA-H5|Forza Horizon 5|Carreras|Xbox Series X|S|1199|7|5
+14|PC-ELDEN-RING|Elden Ring|RPG|PC|899|20|5
+15|NS2-CYBERPUNK-2077|Cyberpunk 2077: Ultimate Edition|RPG|Nintendo Switch 2|1399|6|6
+16|PS5-MINECRAFT|Minecraft|Accion|PlayStation 5|499|40|10
+17|PS5-EA-FC-25|EA Sports FC 25|Deportes|PlayStation 5|999|30|8
+18|PC-CIVILIZATION-VII|Sid Meier's Civilization VII|Estrategia|PC|1399|10|4
+19|NS2-MARIO-KART-WORLD|Mario Kart World|Carreras|Nintendo Switch 2|1799|3|10
+20|NS2-DK-BANANZA|Donkey Kong Bananza|Plataformas|Nintendo Switch 2|1399|14|6
+21|XBX-HALO-INFINITE|Halo Infinite|Shooter|Xbox Series X|S|799|22|5
+
+Total productos | con JOIN valido | SKUs NX-% | SKUs duplicados | nombres+plataforma duplicados:
+18|18|0|0|0
+
+Categorias (sin cambios):
+1|Accion|Juegos de accion y aventura
+2|RPG|Juegos de rol
+3|Shooter|Disparos en primera o tercera persona
+4|Deportes|Simulacion deportiva
+5|Carreras|Conduccion y velocidad
+6|Estrategia|Estrategia en tiempo real y por turnos
+7|Plataformas|Saltos y exploracion
+Plataformas (sin cambios):
+1|PlayStation 5|Sony
+2|Xbox Series X|S|Microsoft
+3|Nintendo Switch 2|Nintendo
+4|PC|Varios
+
+Productos por plataforma:
+Nintendo Switch 2|4
+PC|6
+PlayStation 5|6
+Xbox Series X|S|2
+Estructura: objetos y restricciones (sin cambios):
+17|0|23|9
+
+
+## 5. API contra Oracle Cloud (http://localhost:4100/api)
+"environment":"cloud" "USUARIO":"NEXUS_APP" 
+GET /api/products -> 18 productos
+GET /api/products?q=zelda -> NS2-ZELDA-TOTK 
+GET /api/products?q=minecraft -> PC-MINECRAFT PS5-MINECRAFT 
+GET /api/products?q=elden -> PS5-ELDEN-RING PC-ELDEN-RING 
+GET /api/products?q=baldur's -> PC-BALDURS-GATE-3 
+GET /api/products?q=ragnar -> PS5-GOW-RAGNAROK 
+GET /api/products?q=PS5 -> PS5-ELDEN-RING PS5-CYBERPUNK-2077 PS5-GOW-RAGNAROK PS5-RE4 PS5-MINECRAFT PS5-EA-FC-25 
+GET /api/products?q=NS2 -> NS2-ZELDA-TOTK NS2-CYBERPUNK-2077 NS2-MARIO-KART-WORLD NS2-DK-BANANZA 
+GET /api/products?q=XBX -> XBX-FORZA-H5 XBX-HALO-INFINITE 
+Stock bajo (stock <= minimo): Red Dead Redemption 2 (4/6), Resident Evil 4 (0/5), Cyberpunk 2077: Ultimate Edition (6/6), Mario Kart World (3/10)
+GET /api/stats -> {"totalProductos":18,"totalUnidades":329,"valorInventario":296821,"stockBajo":4,"sinStock":1,"porPlataforma":[{"plataforma":"PC","productos":6,"unidades":141},{"plataforma":"PlayStation 5","productos":6,"unidades":112},{"plataforma":"Nintendo Switch 2","productos":4,"unidades":47},{"plataforma":"Xbox Series X|S","productos":2,"unidades":29}]}
+
+## 6. Despues de las pruebas CRUD
+Conectado a Oracle Cloud como NEXUS_APP (DB_ENV=cloud)
+Antes  : PRODUCTOS=18 | ficticios=0/10 | reales=18/18 | CATEGORIAS=7 | PLATAFORMAS=4 | relaciones invalidas=0
+Estado: APLICADO (debe afectar 0 filas)
+Condiciones previas OK. Esperado tras --apply: PRODUCTOS=18, ficticios=0, reales=18.
+SKUs NX-% | restricciones ENABLED/total | restricciones VALIDATED:
+0|23/23|23

@@ -1,0 +1,29 @@
+# DB_ENV=cloud bash scripts/test-crud.sh (2026-12-09 07:09 CST) - con el catalogo de videojuegos reales
+== 0. Conexion (entorno: cloud, API: http://localhost:4100/api)
+  [OK] GET /api/health -> Oracle conectado
+  [OK] La API usa Oracle Cloud (DB_ENV=cloud) con el usuario NEXUS_APP
+  [OK] El verificador directo tambien usa NEXUS_APP
+== 1. SELECT
+  API devuelve 18 productos; Oracle tiene 18
+  [OK] La API lista exactamente las filas de la tabla PRODUCTOS
+== 2. INSERT (NX-TEST-070912)
+  API respondio id=22
+  Oracle: 22 | NX-TEST-070912 | Prueba CRUD | 499.5
+  [OK] Fila insertada en Oracle
+== 3. UPDATE (id=22)
+  Oracle: Prueba CRUD Editada|650|20
+  [OK] Fila modificada en Oracle
+== 4. Validaciones y restricciones
+  [OK] Datos invalidos rechazados (HTTP 400)
+  [OK] SKU duplicado rechazado por UNIQUE de Oracle (HTTP 409, ORA-00001)
+  [OK] Categoria inexistente rechazada por FK de Oracle (HTTP 400, ORA-02291)
+== 5. DELETE (id=22)
+  [OK] DELETE respondio 204
+  [OK] La fila ya no existe en Oracle
+  [OK] GET del registro eliminado -> 404
+== 6. Estado final
+  Registros de prueba restantes (SKU NX-TEST-%): 0
+  Total de productos en Oracle: 18
+
+TODAS LAS PRUEBAS PASARON (cloud)
+exit=0

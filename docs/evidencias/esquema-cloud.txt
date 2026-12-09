@@ -1,0 +1,21 @@
+# npm run cloud:setup -- --check (2026-12-09 06:49 CST)
+Conectado como ADMIN a GD59B14E4CC18FF_NEXUSGAMES
+Estado actual:
+  Usuario NEXUS_APP: OPEN
+  Objetos esperados presentes: 17/17 (objetos totales del esquema: 17)
+  Privilegios de sistema: CREATE SESSION
+  Roles: ninguno
+  Cuotas: DATA 100 MB
+  Restricciones en las 3 tablas: 23
+
+# npm run test:cloud
+Prueba de conexion a Oracle Autonomous Database
+  Driver  : node-oracledb 26.1.0 (modo Thin)
+  Alias   : nexusgames_tp
+Conexion exitosa (465 ms)
+  SELECT 1 FROM DUAL -> 1
+  Base de datos : GD59B14E4CC18FF_NEXUSGAMES
+  Usuario       : NEXUS_APP
+  Servicio      : GD59B14E4CC18FF_NEXUSGAMES_tp.adb.oraclecloud.com
+  Servidor      : Oracle 23.26.4.1.0
+Conexion cerrada

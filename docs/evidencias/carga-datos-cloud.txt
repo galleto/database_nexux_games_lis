@@ -1,0 +1,23 @@
+# Carga de datos en Oracle Cloud: npm run cloud:seed (2026-12-09, salida de la ejecucion)
+Conectado a Oracle Cloud como NEXUS_APP
+Antes:   CATEGORIAS=0 PLATAFORMAS=0 PRODUCTOS=0
+Despues: CATEGORIAS=7 PLATAFORMAS=4 PRODUCTOS=10 (21 INSERT, 1 COMMIT)
+
+# Segunda ejecucion (comprueba idempotencia)
+Conectado a Oracle Cloud como NEXUS_APP
+Antes:   CATEGORIAS=7 PLATAFORMAS=4 PRODUCTOS=10
+Las tablas ya tienen datos: no se carga nada (idempotente).
+
+# Verificacion directa (scripts/db-query.ts, solo SELECT, como NEXUS_APP)
+NEXUS_APP|GD59B14E4CC18FF_NEXUSGAMES
+ID|SKU|NOMBRE|CATEGORIA|PLATAFORMA|PRECIO|STOCK
+1|NX-PS5-0001|Iron Horizon|Accion|PlayStation 5|1399|42
+2|NX-XBX-0002|Iron Horizon|Accion|Xbox Series X|S|1399|18
+3|NX-PC-0003|Chronicles of Veyra|RPG|PC|999|65
+4|NX-PS5-0004|Chronicles of Veyra|RPG|PlayStation 5|1299|4
+5|NX-XBX-0005|Sector Zero: Breach|Shooter|Xbox Series X|S|1199|30
+6|NX-PC-0006|Sector Zero: Breach|Shooter|PC|899|0
+7|NX-NS2-0007|Pixel Cup Manager 27|Deportes|Nintendo Switch 2|1099|25
+8|NX-PS5-0008|Apex Drift Unlimited|Carreras|PlayStation 5|1249|12
+9|NX-PC-0009|Dominion of Ash|Estrategia|PC|749|50
+10|NX-NS2-0010|Moss & Lantern|Plataformas|Nintendo Switch 2|899|7

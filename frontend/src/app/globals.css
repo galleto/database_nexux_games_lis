@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink-950: #080b11;
+  --color-ink-900: #0d121b;
+  --color-ink-850: #111826;
+  --color-ink-800: #172031;
+  --color-ink-700: #243049;
+  --color-ink-600: #34415d;
+  --color-mute: #8b97ad;
+  --color-soft: #c3cbd9;
+  --color-signal: #2dd4bf;
+  --color-signal-dim: #134e4a;
+  --color-volt: #8b7cf6;
+  --color-warn: #f5b84b;
+  --color-danger: #f26d6d;
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink-950);
+  color: #e6ebf3;
+}
+
+::selection {
+  background: var(--color-signal-dim);
+}
+
+/* Foco visible y consistente para navegacion por teclado */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+input[type="number"]::-webkit-inner-spin-button {
+  opacity: 0.4;
+}
